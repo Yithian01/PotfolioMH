@@ -1,0 +1,3 @@
+BEFORE Counter({'/Game/Maps/Act_1/Assets/SM_MoorGrass.SM_MoorGrass': 15052, '/Game/Maps/Act_1/Assets/SM_CaveRock_01.SM_CaveRock_01': 157})
+AFTER Counter({'/Game/Maps/Act_1/Assets/Forage/Meshes/SM_Grass_05.SM_Grass_05': 1232, '/Game/Maps/Act_1/Assets/Forage/Meshes/SM_Grass_01.SM_Grass_01': 1202, '/Game/Maps/Act_1/Assets/SM_CaveRock_01.SM_CaveRock_01': 157, '/Game/Maps/Act_1/Assets/Forage/Meshes/SM_Bush_03.SM_Bush_03': 42})
+CLUSTERS 330

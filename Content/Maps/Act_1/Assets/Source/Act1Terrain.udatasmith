@@ -1,0 +1,1 @@
+<DatasmithUnrealScene><Version>0.24</Version><SDKVersion>5.8</SDKVersion><Host>Act1</Host><Landscape name="Act1Terrain" label="Blood Moor"><Transform tx="12600" ty="12600" tz="0" sx="100" sy="100" sz="20" qx="0" qy="0" qz="0" qw="1"/><Heightmap value="H_Act1.png"/></Landscape></DatasmithUnrealScene>

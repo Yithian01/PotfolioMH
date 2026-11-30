@@ -1,0 +1,17 @@
+Ground material <Object '/Game/Maps/Act_1/Assets/M_MoorGround.M_MoorGround' (0x00000232EF1AD200) Class 'Material'>
+Component material <Object '/Game/Maps/Act_1/Assets/M_MoorGround.M_MoorGround' (0x00000232EF1AD200) Class 'Material'>
+Camp_Fire <Struct 'Vector' (0x00000233214CE040) {x: 4000.000000, y: 17200.000000, z: 0.000000}>
+Camp_Stash <Struct 'Vector' (0x00000233214CE040) {x: 3650.000000, y: 16750.000000, z: 0.000000}>
+Akara_Placeholder <Struct 'Vector' (0x00000233214CD0F0) {x: 5300.000000, y: 15800.000000, z: 50.000000}>
+Den_Rock_02 <Struct 'Vector' (0x00000233214CE040) {x: 16000.000000, y: 6910.000000, z: 606.816327}>
+PlayerStart_Camp <Struct 'Vector' (0x00000233214CD0F0) {x: 3500.000000, y: 17200.000000, z: 100.000000}>
+ColdPlains_Boundary <Struct 'Vector' (0x00000233214CD0F0) {x: 22400.000000, y: 12000.000000, z: 246.451613}>
+Junction <Struct 'Vector' (0x00000233214CE040) {x: 12600.000000, y: 13200.000000, z: 140.000000}>
+SM_MoorGrass 15052
+SM_CaveRock_01 157
+Camp_Fire materials ['M_FireStone', 'M_Charcoal', 'M_Ember']
+Camp_Stash materials ['M_WeatheredWood', 'M_Iron']
+Ground Camp <Struct 'Vector' (0x00000233214CCC90) {x: 4000.000000, y: 17200.000000, z: 0.000000}>
+Ground Junction <Struct 'Vector' (0x00000233214CD460) {x: 12600.000000, y: 13200.000000, z: 139.997749}>
+Ground Den <Struct 'Vector' (0x00000233214CD410) {x: 16000.000000, y: 7000.000000, z: 400.778911}>
+Ground Plains <Struct 'Vector' (0x00000233214CD410) {x: 22400.000000, y: 12000.000000, z: 246.400103}>
