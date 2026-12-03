@@ -1,0 +1,133 @@
+﻿// Fill out your copyright notice in the Description page of Project Settings.
+
+
+#include "GameSubSystem/MHWebApiSubsystem.h"
+#include "JsonObjectConverter.h"
+#include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
+
+static FString MakeJsonFromLoginRequest(const FLoginRequest& Data)
+{
+	TSharedPtr<FJsonObject> JsonObject = MakeShareable(new FJsonObject());
+
+	JsonObject->SetStringField(TEXT("UserName"), Data.UserName);
+
+	JsonObject->SetStringField(TEXT("Password"), Data.Password);
+
+	FString JsonString;
+
+	TSharedPtr<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&JsonString);
+
+	FJsonSerializer::Serialize(JsonObject.ToSharedRef(), *Writer);
+
+	return JsonString;
+}
+
+void UMHWebApiSubsystem::WebLogin(const FLoginRequest& LoginRequest)
+{
+	FString JsonBody = MakeJsonFromLoginRequest(LoginRequest);
+
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
+
+	Request->SetURL(LoginUrl);
+
+	Request->SetVerb(TEXT("POST"));
+
+	Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+
+	Request->SetContentAsString(JsonBody);
+
+	// Complete -> bind Function
+	Request->OnProcessRequestComplete().BindUObject(this, &UMHWebApiSubsystem::HandleLoginResponse);
+
+	Request->ProcessRequest();
+}
+
+void UMHWebApiSubsystem::GetCharacters()
+{
+	if (AuthToken.AccessToken.IsEmpty())
+	{
+		OnGetCharacters.Broadcast(false, TEXT("로그인이 필요합니다."), {});
+		return;
+	}
+
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
+	Request->SetURL(CharacterSelectUrl);
+
+	Request->SetVerb(TEXT("GET"));
+
+	Request->SetHeader(TEXT("Authorization"), FString::Printf(TEXT("Bearer %s"), *AuthToken.AccessToken));
+
+	// Complete -> bind Function
+	Request->OnProcessRequestComplete().BindUObject(this, &UMHWebApiSubsystem::HandleGetCharactersResponse);
+
+	Request->ProcessRequest();
+}
+
+void UMHWebApiSubsystem::CreateCharacters()
+{
+
+}
+
+void UMHWebApiSubsystem::HandleLoginResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bConnectedSuccessfully)
+{
+	if (!bConnectedSuccessfully || !Response.IsValid())
+	{
+		OnLoginCompleted.Broadcast(false, TEXT("로그인 서버에 연결할 수 없습니다."));
+		return;
+	}
+
+	const int32 StatusCode = Response->GetResponseCode();
+	if (StatusCode < 200 || StatusCode >= 300)
+	{
+		OnLoginCompleted.Broadcast(false, FString::Printf(TEXT("로그인 실패 (HTTP %d)"), StatusCode));
+		return;
+	}
+
+	FLoginResponse Parsed;
+	const FString Body = Response->GetContentAsString();
+	if (Body.IsEmpty() || !FJsonObjectConverter::JsonObjectStringToUStruct(Body, &Parsed)
+		|| !Parsed.TokenType.Equals(TEXT("Bearer"), ESearchCase::IgnoreCase)
+		|| Parsed.AccessToken.IsEmpty() || Parsed.RefreshToken.IsEmpty() || Parsed.ExpiresIn <= 0)
+	{
+		OnLoginCompleted.Broadcast(false, TEXT("로그인 응답 형식이 올바르지 않습니다."));
+		return;
+	}
+
+	AuthToken = MoveTemp(Parsed);
+	OnLoginCompleted.Broadcast(true, TEXT("로그인 성공"));
+}
+
+void UMHWebApiSubsystem::HandleGetCharactersResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bConnectedSuccessfully)
+{
+	if (!bConnectedSuccessfully || !Response.IsValid())
+	{
+		OnGetCharacters.Broadcast(false, TEXT("캐릭터 목록 서버에 연결할 수 없습니다."), {});
+		return;
+	}
+
+	const int32 StatusCode = Response->GetResponseCode();
+	if (StatusCode == 401)
+	{
+		OnGetCharacters.Broadcast(false, TEXT("다시 로그인해 주세요."), {});
+		return;
+	}
+	if (StatusCode < 200 || StatusCode >= 300)
+	{
+		OnGetCharacters.Broadcast(false, FString::Printf(TEXT("캐릭터 목록 조회 실패 (HTTP %d)"), StatusCode), {});
+		return;
+	}
+
+	const FString Body = Response->GetContentAsString();
+	TArray<FMHCharacterSummary> Characters;
+	if (Body.IsEmpty() || !FJsonObjectConverter::JsonArrayStringToUStruct(Body, &Characters, 0, 0, true))
+	{
+		OnGetCharacters.Broadcast(false, TEXT("캐릭터 목록 응답 형식이 올바르지 않습니다."), {});
+		return;
+	}
+
+	OnGetCharacters.Broadcast(true, FString(), Characters);
+}
