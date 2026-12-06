@@ -26,6 +26,43 @@ static FString MakeJsonFromLoginRequest(const FLoginRequest& Data)
 	return JsonString;
 }
 
+static bool MakeJsonFromCreateCharacterRequest(const FMHCreateCharacterRequest& Data, FString& OutJson, FString& OutError)
+{
+	const FString DisplayName = Data.DisplayName.TrimStartAndEnd();
+	if (DisplayName.Len() < 2 || DisplayName.Len() > 48)
+	{
+		OutError = TEXT("캐릭터 이름을 2자 이상 48자 이하로 입력해 주세요.");
+		return false;
+	}
+
+	FString ClassKey;
+	switch (Data.CharacterClass)
+	{
+	case EMHCharacterClass::Warrior:
+		ClassKey = TEXT("warrior");
+		break;
+	case EMHCharacterClass::Rogue:
+		ClassKey = TEXT("rouge"); 
+		break;
+	case EMHCharacterClass::Mage:
+		ClassKey = TEXT("mage");
+		break;
+	default:
+		OutError = TEXT("캐릭터 직업을 선택해 주세요.");
+		return false;
+	}
+
+	const TSharedRef<FJsonObject> JsonObject = MakeShared<FJsonObject>();
+	JsonObject->SetStringField(TEXT("displayName"), DisplayName);
+	JsonObject->SetStringField(TEXT("classKey"), ClassKey);
+	if (!FJsonSerializer::Serialize(JsonObject, TJsonWriterFactory<>::Create(&OutJson)))
+	{
+		OutError = TEXT("캐릭터 생성 요청을 구성할 수 없습니다.");
+		return false;
+	}
+	return true;
+}
+
 void UMHWebApiSubsystem::WebLogin(const FLoginRequest& LoginRequest)
 {
 	FString JsonBody = MakeJsonFromLoginRequest(LoginRequest);
@@ -67,9 +104,36 @@ void UMHWebApiSubsystem::GetCharacters()
 	Request->ProcessRequest();
 }
 
-void UMHWebApiSubsystem::CreateCharacters()
+void UMHWebApiSubsystem::CreateCharacters(FMHCreateCharacterRequest CreateRequest)
 {
+	if (AuthToken.AccessToken.IsEmpty())
+	{
+		OnCreateCharacter.Broadcast(false, TEXT("로그인이 필요합니다."));
+		return;
+	}
 
+	FString JsonBody;
+	FString Error;
+	if (!MakeJsonFromCreateCharacterRequest(CreateRequest, JsonBody, Error))
+	{
+		OnCreateCharacter.Broadcast(false, Error);
+		return;
+	}
+
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
+	Request->SetURL(CharacterSelectUrl);
+
+	Request->SetVerb(TEXT("POST"));
+
+	Request->SetHeader(TEXT("Authorization"), FString::Printf(TEXT("Bearer %s"), *AuthToken.AccessToken));
+	Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+
+	Request->SetContentAsString(JsonBody);
+
+	// Complete -> bind Function
+	Request->OnProcessRequestComplete().BindUObject(this, &UMHWebApiSubsystem::HandleCreateCharacterResponse);
+
+	Request->ProcessRequest();
 }
 
 void UMHWebApiSubsystem::HandleLoginResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bConnectedSuccessfully)
@@ -130,4 +194,23 @@ void UMHWebApiSubsystem::HandleGetCharactersResponse(FHttpRequestPtr Request, FH
 	}
 
 	OnGetCharacters.Broadcast(true, FString(), Characters);
+}
+
+void UMHWebApiSubsystem::HandleCreateCharacterResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bConnectedSuccessfully)
+{
+	if (!bConnectedSuccessfully || !Response.IsValid())
+	{
+		OnCreateCharacter.Broadcast(false, TEXT("캐릭터 생성 서버에 연결할 수 없습니다."));
+		return;
+	}
+
+	const int32 StatusCode = Response->GetResponseCode();
+	if (StatusCode != 201)
+	{
+		OnCreateCharacter.Broadcast(false, FString::Printf(TEXT("캐릭터 생성 실패 (HTTP %d)"), StatusCode));
+		return;
+	}
+
+	OnCreateCharacter.Broadcast(true, FString());
+	GetCharacters();
 }

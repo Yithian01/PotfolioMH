@@ -1,8 +1,21 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Data/Character/MHCharacterClass.h"
 #include "Data/Item/MHEquipmentSlot.h"
 #include "MHCharacterApiTypes.generated.h"
+
+USTRUCT(BlueprintType)
+struct FMHCreateCharacterRequest
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Character")
+	FString DisplayName;
+
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Character")
+	EMHCharacterClass CharacterClass = EMHCharacterClass::None;
+};
 
 USTRUCT(BlueprintType)
 struct FMHCharacterEquipment

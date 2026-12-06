@@ -51,7 +51,7 @@ public:
 	void GetCharacters();
 
 	UFUNCTION(BlueprintCallable, Category = "Characters")
-	void CreateCharacters();
+	void CreateCharacters(FMHCreateCharacterRequest CreateRequest);
 
 // HANDLE
 private:
