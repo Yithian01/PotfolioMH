@@ -15,6 +15,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnGetCharactersSignature, bool, 
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCreateCharacterSuccessSignature, bool, bSuccess, FString, Message);
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnDeleteCharacterSuccessSignature, bool, bSuccess, FString, Message);
+
+
 /**
  * 
  */
@@ -41,6 +44,9 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "Characters/Event")
 	FOnCreateCharacterSuccessSignature OnCreateCharacter;
+	
+	UPROPERTY(BlueprintAssignable, Category = "Characters/Event")
+	FOnDeleteCharacterSuccessSignature OnDeleteCharacter;
 
 // API CALL
 public:
@@ -51,7 +57,10 @@ public:
 	void GetCharacters();
 
 	UFUNCTION(BlueprintCallable, Category = "Characters")
-	void CreateCharacters(FMHCreateCharacterRequest CreateRequest);
+	void CreateCharacters(const FMHCreateCharacterRequest& CreateRequest);
+
+	UFUNCTION(BlueprintCallable, Category = "Characters")
+	void DeleteCharacters(const FMHDeleteCharacterRequest& DeleteRequest);
 
 // HANDLE
 private:
@@ -60,4 +69,5 @@ private:
 	void HandleGetCharactersResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bConnectedSuccessfully);
 
 	void HandleCreateCharacterResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bConnectedSuccessfully);
+	void HandleDeleteCharacterResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bConnectedSuccessfully);
 };

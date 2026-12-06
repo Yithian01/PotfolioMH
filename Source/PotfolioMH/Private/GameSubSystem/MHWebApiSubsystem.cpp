@@ -104,7 +104,7 @@ void UMHWebApiSubsystem::GetCharacters()
 	Request->ProcessRequest();
 }
 
-void UMHWebApiSubsystem::CreateCharacters(FMHCreateCharacterRequest CreateRequest)
+void UMHWebApiSubsystem::CreateCharacters(const FMHCreateCharacterRequest& CreateRequest)
 {
 	if (AuthToken.AccessToken.IsEmpty())
 	{
@@ -133,6 +133,28 @@ void UMHWebApiSubsystem::CreateCharacters(FMHCreateCharacterRequest CreateReques
 	// Complete -> bind Function
 	Request->OnProcessRequestComplete().BindUObject(this, &UMHWebApiSubsystem::HandleCreateCharacterResponse);
 
+	Request->ProcessRequest();
+}
+
+void UMHWebApiSubsystem::DeleteCharacters(const FMHDeleteCharacterRequest& DeleteRequest)
+{
+	if (AuthToken.AccessToken.IsEmpty())
+	{
+		OnDeleteCharacter.Broadcast(false, TEXT("로그인이 필요합니다."));
+		return;
+	}
+
+	if (!DeleteRequest.CharacterId.IsValid())
+	{
+		OnDeleteCharacter.Broadcast(false, TEXT("삭제할 캐릭터를 선택해 주세요."));
+		return;
+	}
+
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
+	Request->SetURL(CharacterSelectUrl + TEXT("/") + DeleteRequest.CharacterId.ToString(EGuidFormats::DigitsWithHyphens));
+	Request->SetVerb(TEXT("DELETE"));
+	Request->SetHeader(TEXT("Authorization"), FString::Printf(TEXT("Bearer %s"), *AuthToken.AccessToken));
+	Request->OnProcessRequestComplete().BindUObject(this, &UMHWebApiSubsystem::HandleDeleteCharacterResponse);
 	Request->ProcessRequest();
 }
 
@@ -213,4 +235,35 @@ void UMHWebApiSubsystem::HandleCreateCharacterResponse(FHttpRequestPtr Request, 
 
 	OnCreateCharacter.Broadcast(true, FString());
 	GetCharacters();
+}
+
+void UMHWebApiSubsystem::HandleDeleteCharacterResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bConnectedSuccessfully)
+{
+	if (!bConnectedSuccessfully || !Response.IsValid())
+	{
+		OnDeleteCharacter.Broadcast(false, TEXT("서버에 연결할 수 없습니다."));
+		return;
+	}
+
+	const int32 StatusCode = Response->GetResponseCode();
+	switch (StatusCode)
+	{
+	case 204:
+		OnDeleteCharacter.Broadcast(true, FString());
+		GetCharacters();
+		break;
+	case 404:
+		OnDeleteCharacter.Broadcast(false, TEXT("삭제할 캐릭터를 찾을 수 없습니다."));
+		GetCharacters();
+		break;
+	case 401:
+		OnDeleteCharacter.Broadcast(false, TEXT("다시 로그인해 주세요."));
+		break;
+	case 403:
+		OnDeleteCharacter.Broadcast(false, TEXT("캐릭터를 삭제할 권한이 없습니다."));
+		break;
+	default:
+		OnDeleteCharacter.Broadcast(false, FString::Printf(TEXT("캐릭터 삭제 실패 (HTTP %d)"), StatusCode));
+		break;
+	}
 }

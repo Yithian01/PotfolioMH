@@ -18,6 +18,15 @@ struct FMHCreateCharacterRequest
 };
 
 USTRUCT(BlueprintType)
+struct FMHDeleteCharacterRequest
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Character")
+	FGuid CharacterId;
+};
+
+USTRUCT(BlueprintType)
 struct FMHCharacterEquipment
 {
 	GENERATED_BODY()
