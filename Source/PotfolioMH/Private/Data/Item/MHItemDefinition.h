@@ -1,7 +1,12 @@
 #pragma once
 
 #include "Engine/DataAsset.h"
+#include "MHItemType.h"
+#include "MHStorageType.h"
 #include "MHItemDefinition.generated.h"
+
+class UStaticMesh;
+class UTexture2D;
 
 UCLASS(Abstract, BlueprintType, Blueprintable)
 class POTFOLIOMH_API UMHItemDefinition : public UPrimaryDataAsset
@@ -9,5 +14,38 @@ class POTFOLIOMH_API UMHItemDefinition : public UPrimaryDataAsset
     GENERATED_BODY()
 
 public:
+    UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Identify")
+    FName ItemId;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Identify")
+    FText ItemName;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Identify")
+    FText Description;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Identify")
+    EMHItemType ItemType = EMHItemType::None;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Identify")
+    EMHStorageType StorageType = EMHStorageType::Inventory;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Visual")
+    TObjectPtr<UTexture2D> ItemIcon;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Visual")
+    TObjectPtr<UStaticMesh> WorldItemStaticMesh;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Visual")
+    FRotator WorldRotationOffset = FRotator::ZeroRotator;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Visual")
+    FVector SizeOffset = FVector::OneVector;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Inventory")
+    FIntPoint ItemSize = FIntPoint::ZeroValue;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Inventory")
+    bool Stackable = false;
+
     virtual FPrimaryAssetId GetPrimaryAssetId() const override;
 };
