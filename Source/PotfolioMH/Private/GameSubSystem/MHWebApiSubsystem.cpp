@@ -8,6 +8,7 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
+#include "HAL/PlatformProcess.h"
 
 static FString MakeJsonFromLoginRequest(const FLoginRequest& Data)
 {
@@ -156,6 +157,11 @@ void UMHWebApiSubsystem::DeleteCharacters(const FMHDeleteCharacterRequest& Delet
 	Request->SetHeader(TEXT("Authorization"), FString::Printf(TEXT("Bearer %s"), *AuthToken.AccessToken));
 	Request->OnProcessRequestComplete().BindUObject(this, &UMHWebApiSubsystem::HandleDeleteCharacterResponse);
 	Request->ProcessRequest();
+}
+
+void UMHWebApiSubsystem::OpenRegistPage()
+{
+	FPlatformProcess::LaunchURL(*RegisterPageUrl, nullptr, nullptr);
 }
 
 void UMHWebApiSubsystem::HandleLoginResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bConnectedSuccessfully)

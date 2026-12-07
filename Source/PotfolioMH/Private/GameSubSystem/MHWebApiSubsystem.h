@@ -17,7 +17,6 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCreateCharacterSuccessSignature,
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnDeleteCharacterSuccessSignature, bool, bSuccess, FString, Message);
 
-
 /**
  * 
  */
@@ -30,6 +29,8 @@ private:
 
 	FString LoginUrl = TEXT("http://localhost:18080/api/auth/login");
 
+	FString RegisterPageUrl = TEXT("http://localhost:18080/signup");
+	
 	FString CharacterSelectUrl = TEXT("http://localhost:18080/api/characters");
 
 	FLoginResponse AuthToken;
@@ -61,6 +62,10 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Characters")
 	void DeleteCharacters(const FMHDeleteCharacterRequest& DeleteRequest);
+
+	UFUNCTION(BlueprintCallable, Category = "Characters")
+	void OpenRegistPage();
+	
 
 // HANDLE
 private:
