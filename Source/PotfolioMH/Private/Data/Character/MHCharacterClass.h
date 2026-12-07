@@ -6,8 +6,8 @@
 UENUM(BlueprintType)
 enum class EMHCharacterClass : uint8
 {
-    None = 0,
-    Warrior = 1,
-    Rogue = 2,
-    Mage = 3
+    None = 0 UMETA(DisplayName = "None"),
+    Warrior = 1 UMETA(DisplayName = "Warrior"),
+    Rogue = 2 UMETA(DisplayName = "Rogue"),
+    Mage = 3 UMETA(DisplayName = "Mage")
 };
