@@ -1,10 +1,12 @@
 #pragma once
 
 #include "Engine/DataAsset.h"
+#include "Engine/DataTable.h"
 #include "MHItemType.h"
 #include "MHStorageType.h"
 #include "MHItemDefinition.generated.h"
 
+class UMHWeaponData;
 class UStaticMesh;
 class UTexture2D;
 
@@ -46,6 +48,9 @@ public:
 
     UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Inventory")
     bool Stackable = false;
+
+    UFUNCTION(BlueprintImplementableEvent, BlueprintPure, Category = "Equipment")
+    void GetMeleeEquipmentStats(FDataTableRowHandle& BaseRow, UMHWeaponData*& WeaponData) const;
 
     virtual FPrimaryAssetId GetPrimaryAssetId() const override;
 };
