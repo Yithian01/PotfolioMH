@@ -1,5 +1,5 @@
-#include "Data/Character/MHExperienceRewardComponent.h"
-#include "Data/Character/MHCharacterGrowthComponent.h"
+#include "Components/MHExperienceRewardComponent.h"
+#include "Components/MHCharacterGrowthComponent.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerState.h"

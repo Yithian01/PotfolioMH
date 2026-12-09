@@ -159,6 +159,38 @@ void UMHWebApiSubsystem::DeleteCharacters(const FMHDeleteCharacterRequest& Delet
 	Request->ProcessRequest();
 }
 
+void UMHWebApiSubsystem::GetCharacterInGameData(FGuid CharacterId, const FMHEntryResponse& Completion)
+{
+	if (AuthToken.AccessToken.IsEmpty())
+	{
+		Completion.ExecuteIfBound({}, TEXT("로그인이 필요합니다."));
+		return;
+	}
+
+	const auto Request = FHttpModule::Get().CreateRequest();
+	Request->SetVerb(TEXT("GET"));
+	Request->SetURL(CharacterSelectUrl / CharacterId.ToString(EGuidFormats::DigitsWithHyphens) / TEXT("ingame-data"));
+	Request->SetHeader(TEXT("Authorization"), TEXT("Bearer ") + AuthToken.AccessToken);
+	Request->OnProcessRequestComplete().BindUObject(this,
+		&UMHWebApiSubsystem::HandleGetCharacterInGameDataResponse, Completion);
+	if (!Request->ProcessRequest())
+		Completion.ExecuteIfBound({}, TEXT("캐릭터 데이터 요청을 시작할 수 없습니다."));
+}
+
+void UMHWebApiSubsystem::HandleGetCharacterInGameDataResponse(FHttpRequestPtr Request, FHttpResponsePtr Response,
+	bool bConnectedSuccessfully, FMHEntryResponse Completion)
+{
+	FMHCharacterInGameData Data;
+	FString Error;
+	if (!bConnectedSuccessfully || !Response)
+		Error = TEXT("캐릭터 데이터 서버에 연결할 수 없습니다.");
+	else if (Response->GetResponseCode() != 200)
+		Error = FString::Printf(TEXT("캐릭터 데이터 조회 실패 (HTTP %d)"), Response->GetResponseCode());
+	else if (!FMHCharacterInGameData::Parse(Response->GetContentAsString(), Data))
+		Error = TEXT("캐릭터 데이터 응답 형식이 올바르지 않습니다.");
+	Completion.ExecuteIfBound(MoveTemp(Data), MoveTemp(Error));
+}
+
 void UMHWebApiSubsystem::OpenRegistPage()
 {
 	FPlatformProcess::LaunchURL(*RegisterPageUrl, nullptr, nullptr);

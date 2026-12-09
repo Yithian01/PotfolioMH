@@ -1,5 +1,5 @@
-#include "Data/Character/MHStatComponent.h"
-#include "Data/Character/MHCharacterGrowthComponent.h"
+#include "Components/MHStatComponent.h"
+#include "Components/MHCharacterGrowthComponent.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerState.h"
 

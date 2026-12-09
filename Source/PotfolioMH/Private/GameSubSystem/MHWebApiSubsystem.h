@@ -7,9 +7,12 @@
 #include "http.h"
 #include "WebApi/MHAuthTypes.h"
 #include "WebApi/MHCharacterApiTypes.h"
+#include "WebApi/MHCharacterInGameData.h"
 #include "MHWebApiSubsystem.generated.h"
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnLoginSuccessSignature, bool, bSuccess, FString, Message);
+
+DECLARE_DELEGATE_TwoParams(FMHEntryResponse, FMHCharacterInGameData, FString);
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnGetCharactersSignature, bool, bSuccess, FString, Message, const TArray<FMHCharacterSummary>&, Characters);
 
@@ -57,6 +60,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Characters")
 	void GetCharacters();
 
+	void GetCharacterInGameData(FGuid CharacterId, const FMHEntryResponse& Completion);
+
 	UFUNCTION(BlueprintCallable, Category = "Characters")
 	void CreateCharacters(const FMHCreateCharacterRequest& CreateRequest);
 
@@ -72,7 +77,10 @@ private:
 	void HandleLoginResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bConnectedSuccessfully);
 
 	void HandleGetCharactersResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bConnectedSuccessfully);
+	void HandleGetCharacterInGameDataResponse(FHttpRequestPtr Request, FHttpResponsePtr Response,
+		bool bConnectedSuccessfully, FMHEntryResponse Completion);
 
 	void HandleCreateCharacterResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bConnectedSuccessfully);
+	
 	void HandleDeleteCharacterResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bConnectedSuccessfully);
 };

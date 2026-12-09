@@ -1,5 +1,5 @@
-#include "Data/Character/MHCharacterGrowthComponent.h"
-#include "Data/Character/MHStatComponent.h"
+#include "Components/MHCharacterGrowthComponent.h"
+#include "Components/MHStatComponent.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerState.h"
 #include "Net/UnrealNetwork.h"
@@ -41,7 +41,7 @@ int32 UMHCharacterGrowthComponent::GetInvestedAttribute(EMHPrimaryAttribute Attr
     case EMHPrimaryAttribute::Strength: return InvestedAttributes.Strength;
     case EMHPrimaryAttribute::Dexterity: return InvestedAttributes.Dexterity;
     case EMHPrimaryAttribute::Vitality: return InvestedAttributes.Vitality;
-    case EMHPrimaryAttribute::Energy: return InvestedAttributes.Energy;
+    case EMHPrimaryAttribute::Intelligence: return InvestedAttributes.Intelligence;
     default: return 0;
     }
 }
@@ -50,12 +50,12 @@ bool UMHCharacterGrowthComponent::SetInvestedAttributes(const FMHPrimaryAttribut
 {
     auto* State = Cast<APlayerState>(GetOwner());
     if (!State || !State->HasAuthority() || NewValues.Strength < 0 || NewValues.Dexterity < 0 ||
-        NewValues.Vitality < 0 || NewValues.Energy < 0)
+        NewValues.Vitality < 0 || NewValues.Intelligence < 0)
     {
         return false;
     }
     const int64 TotalInvestment = static_cast<int64>(NewValues.Strength) + NewValues.Dexterity +
-        NewValues.Vitality + NewValues.Energy;
+        NewValues.Vitality + NewValues.Intelligence;
     if (TotalInvestment > (GetCharacterLevel() - 1) * PointsPerLevel)
     {
         return false;
@@ -92,7 +92,7 @@ int32 UMHCharacterGrowthComponent::GetCharacterLevel() const
 int32 UMHCharacterGrowthComponent::GetAvailableAttributePoints() const
 {
     return (GetCharacterLevel() - 1) * PointsPerLevel - InvestedAttributes.Strength -
-        InvestedAttributes.Dexterity - InvestedAttributes.Vitality - InvestedAttributes.Energy;
+        InvestedAttributes.Dexterity - InvestedAttributes.Vitality - InvestedAttributes.Intelligence;
 }
 
 void UMHCharacterGrowthComponent::GrantExperience(int32 Amount)
@@ -116,7 +116,7 @@ void UMHCharacterGrowthComponent::ServerAllocateAttributePoint_Implementation(EM
     case EMHPrimaryAttribute::Strength: ++Updated.Strength; break;
     case EMHPrimaryAttribute::Dexterity: ++Updated.Dexterity; break;
     case EMHPrimaryAttribute::Vitality: ++Updated.Vitality; break;
-    case EMHPrimaryAttribute::Energy: ++Updated.Energy; break;
+    case EMHPrimaryAttribute::Intelligence: ++Updated.Intelligence; break;
     default: return;
     }
     SetInvestedAttributes(Updated);
