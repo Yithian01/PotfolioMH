@@ -1,5 +1,6 @@
 #include "WebApi/MHCharacterInGameData.h"
 #include "Serialization/JsonSerializer.h"
+#include "Data/Item/MHItemStatType.h"
 
 namespace
 {
@@ -46,8 +47,16 @@ bool ReadArray(const FJsonObject& Object, const TCHAR* Name, TArray<T>& Out, boo
 
 bool ReadModifier(const FJsonObject& Object, FMHEntryModifier& Out)
 {
-    return ReadKey(Object, TEXT("statKey"), Out.StatKey)
-        && ReadKey(Object, TEXT("operationKey"), Out.OperationKey)
+    if (!ReadKey(Object, TEXT("statKey"), Out.StatKey))
+        return false;
+
+    // Older server snapshots use the original, unqualified physical stat keys.
+    if (Out.StatKey == TEXT("AttackPower"))
+        Out.StatKey = StaticEnum<EMHItemStatType>()->GetNameStringByValue(static_cast<int64>(EMHItemStatType::PhysicalAttackPower));
+    else if (Out.StatKey == TEXT("DefensePower"))
+        Out.StatKey = StaticEnum<EMHItemStatType>()->GetNameStringByValue(static_cast<int64>(EMHItemStatType::PhysicalDefensePower));
+
+    return ReadKey(Object, TEXT("operationKey"), Out.OperationKey)
         && ReadNumber(Object, TEXT("statValue"), Out.StatValue) && FMath::IsFinite(Out.StatValue);
 }
 

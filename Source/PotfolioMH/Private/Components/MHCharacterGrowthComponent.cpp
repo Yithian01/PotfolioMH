@@ -1,5 +1,5 @@
 #include "Components/MHCharacterGrowthComponent.h"
-#include "Components/MHStatComponent.h"
+#include "Components/MHCombatStatComponent.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerState.h"
 #include "Net/UnrealNetwork.h"
@@ -28,7 +28,7 @@ void UMHCharacterGrowthComponent::BeginPlay()
 
 void UMHCharacterGrowthComponent::OnPawnChanged(APlayerState* State, APawn* NewPawn, APawn* OldPawn)
 {
-    if (auto* Stats = NewPawn ? NewPawn->FindComponentByClass<UMHStatComponent>() : nullptr)
+    if (auto* Stats = NewPawn ? NewPawn->FindComponentByClass<UMHCombatStatComponent>() : nullptr)
     {
         Stats->ApplyInvestedVitality(InvestedAttributes.Vitality);
     }

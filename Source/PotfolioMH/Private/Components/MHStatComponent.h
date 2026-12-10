@@ -1,62 +1,126 @@
-#pragma once
+﻿#pragma once
 
 #include "Components/ActorComponent.h"
-#include "Data/Item/MHEquipmentSlot.h"
-#include "Data/Item/MHItemInstance.h"
+#include "Data/Combat/MHDamageKind.h"
+#include "Data/Item/MHItemStatType.h"
 #include "MHStatComponent.generated.h"
 
-// Shared BP stat component parent. Only player stat BPs implement the resource update.
+// Health and combat stats shared by player and monster stat components.
 UCLASS(Abstract, Blueprintable)
 class POTFOLIOMH_API UMHStatComponent : public UActorComponent
 {
     GENERATED_BODY()
 
 public:
-    UMHStatComponent();
-    void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
-
-    UFUNCTION(BlueprintPure, Category = "Stats|Attack")
-    static double GetPhysicalAttackPower(const AActor* Attacker);
-
-    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Stats|Attack", meta = (DefaultToSelf = "Equipment"))
-    static void UpdateWeaponAttackPower(UActorComponent* Equipment, EMHEquipmentSlot ChangedSlot, const FMHItemInstance& Item);
-
-    // Player stat Blueprints opt in; monsters retain their own initialization.
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Stats|Vitality")
-    bool bUseVitalityLimits = false;
-
-    void ApplyInvestedVitality(int32 InvestedVitality);
-
-    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Stats|Vitality")
-    void InitializeVitalityLimits();
-
-    UFUNCTION(BlueprintPure, Category = "Stats|Vitality")
-    static double ResolveCurrentResource(double Current, double Limit, bool bFill);
-
-protected:
-    UFUNCTION(BlueprintImplementableEvent, Category = "Stats|Vitality")
-    void ReceiveVitalityLimits(double HealthLimit, double StaminaLimit, bool bFill);
-
-    // Level-one resource totals already include the class's starting vitality.
-    UPROPERTY(EditDefaultsOnly, Category = "Stats|Vitality", meta = (ClampMin = "1"))
-    double StartingHealth = 100.0;
-
-    UPROPERTY(EditDefaultsOnly, Category = "Stats|Vitality", meta = (ClampMin = "1"))
-    double StartingStamina = 100.0;
-
-    UPROPERTY(EditDefaultsOnly, Category = "Stats|Vitality", meta = (ClampMin = "0"))
-    double HealthPerVitality = 4.0;
-
-    UPROPERTY(EditDefaultsOnly, Category = "Stats|Vitality", meta = (ClampMin = "0"))
-    double StaminaPerVitality = 1.0;
+    static constexpr double DefaultPhysicalAttack = 100.0;
 
 private:
-    // Matches the original player melee notify damage.
-    static constexpr double UnarmedAttackPower = 100.0;
+    // Attack
+    UPROPERTY(EditDefaultsOnly, BlueprintSetter = SetBasePhysicalAttack, Category = "Stats|Attack",
+        meta = (AllowPrivateAccess = "true", DisplayName = "Base Physical Attack"))
+    double AttackPower = DefaultPhysicalAttack;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintSetter = SetBaseMagicalAttack, Category = "Stats|Attack",
+        meta = (AllowPrivateAccess = "true"))
+    double BaseMagicalAttack = 0.0;
 
     UPROPERTY(Replicated)
-    double PhysicalAttackPower = UnarmedAttackPower;
+    double PhysicalAttackPower = DefaultPhysicalAttack;
 
-    void UpdateLimits(int32 InvestedVitality);
-    bool bVitalityInitialized = false;
+    UPROPERTY(Replicated)
+    double MagicalAttackPower = 0.0;
+
+    // Defense
+    UPROPERTY(EditDefaultsOnly, BlueprintSetter = SetBasePhysicalDefense, Category = "Stats|Defense",
+        meta = (AllowPrivateAccess = "true", DisplayName = "Base Physical Defense"))
+    double DefensePower = 0.0;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintSetter = SetBaseMagicalDefense, Category = "Stats|Defense",
+        meta = (AllowPrivateAccess = "true"))
+    double BaseMagicalDefense = 0.0;
+
+    UPROPERTY(Replicated)
+    double PhysicalDefensePower = 0.0;
+
+    UPROPERTY(Replicated)
+    double MagicalDefensePower = 0.0;
+
+    // Health
+    UPROPERTY(ReplicatedUsing = OnRep_HealthCurrent, EditDefaultsOnly, BlueprintSetter = SetCurrentHp,
+        Category = "Stats|Resources|Health", meta = (AllowPrivateAccess = "true"))
+    double CurrentHp = 100.0;
+
+    UPROPERTY(ReplicatedUsing = OnRep_HealthMaximum, EditDefaultsOnly, BlueprintSetter = SetMaxHp,
+        Category = "Stats|Resources|Health", meta = (AllowPrivateAccess = "true"))
+    double MaxHp = 100.0;
+
+private:
+    // Setting
+    UFUNCTION(BlueprintSetter)
+    void SetBasePhysicalAttack(double Value);
+
+    UFUNCTION(BlueprintSetter)
+    void SetBaseMagicalAttack(double Value);
+
+    UFUNCTION(BlueprintSetter)
+    void SetBaseMagicalDefense(double Value);
+
+    UFUNCTION(BlueprintSetter)
+    void SetCurrentHp(double Value);
+
+    UFUNCTION(BlueprintSetter)
+    void SetMaxHp(double Value);
+
+private:
+    // OnReplication
+    UFUNCTION()
+    void OnRep_HealthCurrent();
+
+    UFUNCTION()
+    void OnRep_HealthMaximum();
+
+protected:
+    UFUNCTION(BlueprintSetter)
+    void SetBasePhysicalDefense(double Value);
+
+    void BeginPlay() override;
+
+    void RefreshCombatStats();
+
+    virtual double CalculateEquipmentStat(EMHItemStatType Type, double Base) const;
+
+    // bFill이 true면 현재 HP를 채우고, false면 새 최대치 범위 안에서 유지합니다.
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Stats|Resources|Health",
+        meta = (BlueprintProtected = "true"))
+    void SetHealthLimits(double NewMaxHp, bool bFill);
+
+    // 플레이어와 몬스터의 자식 BP가 각각 자기 UI에 변경을 전달합니다.
+    UFUNCTION(BlueprintImplementableEvent, Category = "Stats|Resources|Health")
+    void OnHealthChanged(double NewCurrentHp, double NewMaxHp);
+
+public:
+    UMHStatComponent();
+
+public:
+
+    UFUNCTION(BlueprintPure, Category = "Stats|Attack")
+    double GetAttackPower(EMHDamageKind Kind) const;
+
+    UFUNCTION(BlueprintPure, Category = "Stats|Defense")
+    double GetDefensePower(EMHDamageKind Kind) const;
+
+    UFUNCTION(BlueprintPure, BlueprintAuthorityOnly, Category = "Stats|Defense")
+    double CalculateDamageAfterDefense(double RawDamage, EMHDamageKind Kind) const;
+
+    UFUNCTION(BlueprintPure, Category = "Stats|Resources|Health")
+    double GetCurrentHp() const { return CurrentHp; }
+
+    UFUNCTION(BlueprintPure, Category = "Stats|Resources|Health")
+    double GetMaxHp() const { return MaxHp; }
+
+    // 피해 적용 후 체력이 0이면 true를 반환합니다.
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Stats|Resources|Health")
+    bool ApplyDamageToHealth(double AppliedDamage);
+
+    void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 };

@@ -1,10 +1,5 @@
 #include "Components/MHStatComponent.h"
-#include "Components/MHCharacterGrowthComponent.h"
-#include "GameFramework/Pawn.h"
-#include "GameFramework/PlayerState.h"
-
-#include "Data/Combat/Weapon/MHWeaponData.h"
-#include "Data/Item/MHEquipmentBaseRow.h"
+#include "GameFramework/Actor.h"
 #include "Net/UnrealNetwork.h"
 
 UMHStatComponent::UMHStatComponent()
@@ -16,92 +11,144 @@ void UMHStatComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME_CONDITION(UMHStatComponent, PhysicalAttackPower, COND_OwnerOnly);
+    DOREPLIFETIME_CONDITION(UMHStatComponent, MagicalAttackPower, COND_OwnerOnly);
+    DOREPLIFETIME_CONDITION(UMHStatComponent, PhysicalDefensePower, COND_OwnerOnly);
+    DOREPLIFETIME_CONDITION(UMHStatComponent, MagicalDefensePower, COND_OwnerOnly);
+    DOREPLIFETIME(UMHStatComponent, CurrentHp);
+    DOREPLIFETIME(UMHStatComponent, MaxHp);
 }
 
-double UMHStatComponent::GetPhysicalAttackPower(const AActor* Attacker)
+void UMHStatComponent::SetHealthLimits(double NewMaxHp, bool bFill)
 {
-    const auto* Stats = Attacker ? Attacker->FindComponentByClass<UMHStatComponent>() : nullptr;
-    return Stats ? Stats->PhysicalAttackPower : UnarmedAttackPower;
-}
-
-void UMHStatComponent::UpdateWeaponAttackPower(UActorComponent* Equipment, EMHEquipmentSlot ChangedSlot, const FMHItemInstance& Item)
-{
-    AActor* Owner = Equipment ? Equipment->GetOwner() : nullptr;
-    if (ChangedSlot != EMHEquipmentSlot::RightWeapon || !Owner || !Owner->HasAuthority())
-    {
-        return;
-    }
-    auto* Stats = Owner->FindComponentByClass<UMHStatComponent>();
-    if (!Stats)
+    if (!GetOwner() || !GetOwner()->HasAuthority() || !FMath::IsFinite(NewMaxHp))
     {
         return;
     }
 
-    FDataTableRowHandle BaseRow;
-    UMHWeaponData* Weapon = nullptr;
-    if (Item.ItemDefinition)
+    const double Limit = FMath::Max(0.0, NewMaxHp);
+    const double Health = bFill ? Limit : FMath::Clamp(CurrentHp, 0.0, Limit);
+    if (MaxHp != Limit || CurrentHp != Health)
     {
-        Item.ItemDefinition->GetMeleeEquipmentStats(BaseRow, Weapon);
+        MaxHp = Limit;
+        CurrentHp = Health;
+        OnHealthChanged(CurrentHp, MaxHp);
+    }
+}
+
+bool UMHStatComponent::ApplyDamageToHealth(double AppliedDamage)
+{
+    if (!GetOwner() || !GetOwner()->HasAuthority())
+    {
+        return false;
     }
 
-    double Flat = 0.0;
-    double Percent = 0.0;
-    if (Weapon && Weapon->WeaponType == EMHWeaponBehaviorType::TwoHandedMelee)
+    if (CurrentHp > 0.0 && FMath::IsFinite(AppliedDamage) && AppliedDamage > 0.0)
     {
-        auto Accumulate = [&](const TArray<FMHStatModifier>& Modifiers)
+        CurrentHp = FMath::Max(0.0, CurrentHp - AppliedDamage);
+        OnHealthChanged(CurrentHp, MaxHp);
+    }
+    return CurrentHp <= 0.0;
+}
+
+void UMHStatComponent::OnRep_HealthCurrent()
+{
+    OnHealthChanged(CurrentHp, MaxHp);
+}
+
+void UMHStatComponent::OnRep_HealthMaximum()
+{
+    OnHealthChanged(CurrentHp, MaxHp);
+}
+
+void UMHStatComponent::SetCurrentHp(double Value)
+{
+    if (GetOwner() && GetOwner()->HasAuthority() && FMath::IsFinite(Value))
+    {
+        const double Health = FMath::Clamp(Value, 0.0, MaxHp);
+        if (CurrentHp != Health)
         {
-            for (const FMHStatModifier& Modifier : Modifiers)
-            {
-                if (Modifier.StatType == EMHItemStatType::AttackPower)
-                {
-                    switch (Modifier.Operation)
-                    {
-                    case EMHStatModifierOp::Flat: Flat += Modifier.Value; break;
-                    case EMHStatModifierOp::AddPercent: Percent += Modifier.Value; break;
-                    }
-                }
-            }
-        };
-        if (const auto* Row = BaseRow.GetRow<FMHEquipmentBaseRow>(TEXT("UpdateWeaponAttackPower")))
-        {
-            Accumulate(Row->BaseStats);
+            CurrentHp = Health;
+            OnHealthChanged(CurrentHp, MaxHp);
         }
-        for (const FMHRolledAffix& Affix : Item.RolledAffixes)
-        {
-            Accumulate(Affix.Modifiers);
-        }
     }
-    Stats->PhysicalAttackPower = FMath::Max(0.0, (UnarmedAttackPower + Flat) * (1.0 + Percent / 100.0));
 }
 
-void UMHStatComponent::InitializeVitalityLimits()
+void UMHStatComponent::SetMaxHp(double Value)
 {
-    const APawn* Pawn = Cast<APawn>(GetOwner());
-    const APlayerState* State = Pawn ? Pawn->GetPlayerState() : nullptr;
-    const auto* Growth = State ? State->FindComponentByClass<UMHCharacterGrowthComponent>() : nullptr;
-    if (Growth && Pawn->HasAuthority())
+    SetHealthLimits(Value, false);
+}
+
+void UMHStatComponent::BeginPlay()
+{
+    RefreshCombatStats();
+    Super::BeginPlay();
+}
+
+void UMHStatComponent::SetBasePhysicalAttack(double Value)
+{
+    if (GetOwner() && GetOwner()->HasAuthority() && FMath::IsFinite(Value))
     {
-        UpdateLimits(Growth->InvestedAttributes.Vitality);
+        AttackPower = Value;
+        RefreshCombatStats();
     }
 }
 
-void UMHStatComponent::ApplyInvestedVitality(int32 InvestedVitality)
+void UMHStatComponent::SetBaseMagicalAttack(double Value)
 {
-    if (bUseVitalityLimits && GetOwner() && GetOwner()->HasAuthority())
+    if (GetOwner() && GetOwner()->HasAuthority() && FMath::IsFinite(Value))
     {
-        UpdateLimits(InvestedVitality);
+        BaseMagicalAttack = Value;
+        RefreshCombatStats();
     }
 }
 
-void UMHStatComponent::UpdateLimits(int32 InvestedVitality)
+void UMHStatComponent::SetBasePhysicalDefense(double Value)
 {
-    const bool bFill = !bVitalityInitialized;
-    bVitalityInitialized = true;
-    ReceiveVitalityLimits(StartingHealth + InvestedVitality * HealthPerVitality,
-                          StartingStamina + InvestedVitality * StaminaPerVitality, bFill);
+    if (GetOwner() && GetOwner()->HasAuthority() && FMath::IsFinite(Value))
+    {
+        DefensePower = Value;
+        RefreshCombatStats();
+    }
 }
 
-double UMHStatComponent::ResolveCurrentResource(double Current, double Limit, bool bFill)
+void UMHStatComponent::SetBaseMagicalDefense(double Value)
 {
-    return bFill ? Limit : FMath::Clamp(Current, 0.0, Limit);
+    if (GetOwner() && GetOwner()->HasAuthority() && FMath::IsFinite(Value))
+    {
+        BaseMagicalDefense = Value;
+        RefreshCombatStats();
+    }
+}
+
+void UMHStatComponent::RefreshCombatStats()
+{
+    if (GetOwner() && GetOwner()->HasAuthority())
+    {
+        PhysicalAttackPower = CalculateEquipmentStat(EMHItemStatType::PhysicalAttackPower, AttackPower);
+        MagicalAttackPower = CalculateEquipmentStat(EMHItemStatType::MagicalAttackPower, BaseMagicalAttack);
+        PhysicalDefensePower = CalculateEquipmentStat(EMHItemStatType::PhysicalDefensePower, DefensePower);
+        MagicalDefensePower = CalculateEquipmentStat(EMHItemStatType::MagicalDefensePower, BaseMagicalDefense);
+    }
+}
+
+double UMHStatComponent::CalculateEquipmentStat(EMHItemStatType Type, double Base) const
+{
+    return FMath::Max(0.0, Base);
+}
+
+double UMHStatComponent::GetDefensePower(EMHDamageKind Kind) const
+{
+    return Kind == EMHDamageKind::Magical ? MagicalDefensePower : PhysicalDefensePower;
+}
+
+double UMHStatComponent::CalculateDamageAfterDefense(double RawDamage, EMHDamageKind Kind) const
+{
+    if (!FMath::IsFinite(RawDamage) || RawDamage <= 0.0)
+        return 0.0;
+    return RawDamage * (100.0 / (100.0 + GetDefensePower(Kind)));
+}
+
+double UMHStatComponent::GetAttackPower(EMHDamageKind Kind) const
+{
+    return Kind == EMHDamageKind::Magical ? MagicalAttackPower : PhysicalAttackPower;
 }
