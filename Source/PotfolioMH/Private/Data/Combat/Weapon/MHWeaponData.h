@@ -9,6 +9,7 @@ class POTFOLIOMH_API UMHWeaponData : public UPrimaryDataAsset
 {
     GENERATED_BODY()
 
+    // Settings
 public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Identify")
     EMHWeaponBehaviorType WeaponType = EMHWeaponBehaviorType::Unarmed;

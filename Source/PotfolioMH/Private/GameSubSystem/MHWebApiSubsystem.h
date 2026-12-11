@@ -28,7 +28,9 @@ class UMHWebApiSubsystem : public UGameInstanceSubsystem
 {
 	GENERATED_BODY()
 
+	// Variant
 private:
+	FLoginResponse AuthToken;
 
 	FString LoginUrl = TEXT("http://localhost:18080/api/auth/login");
 
@@ -36,31 +38,16 @@ private:
 	
 	FString CharacterSelectUrl = TEXT("http://localhost:18080/api/characters");
 
-	FLoginResponse AuthToken;
-
-// DELEGATE
-public:
-	UPROPERTY(BlueprintAssignable, Category = "Login/Event")
-	FOnLoginSuccessSignature OnLoginCompleted;
-	
-	UPROPERTY(BlueprintAssignable, Category = "Characters/Event")
-	FOnGetCharactersSignature OnGetCharacters;
-
-	UPROPERTY(BlueprintAssignable, Category = "Characters/Event")
-	FOnCreateCharacterSuccessSignature OnCreateCharacter;
-	
-	UPROPERTY(BlueprintAssignable, Category = "Characters/Event")
-	FOnDeleteCharacterSuccessSignature OnDeleteCharacter;
-
-// API CALL
+	// Api Request
 public:
 	UFUNCTION(BlueprintCallable, Category = "Login")
 	void WebLogin(const FLoginRequest& LoginRequest);
 
 	UFUNCTION(BlueprintCallable, Category = "Characters")
-	void GetCharacters();
+	void OpenRegistPage();
 
-	void GetCharacterInGameData(FGuid CharacterId, const FMHEntryResponse& Completion);
+	UFUNCTION(BlueprintCallable, Category = "Characters")
+	void GetCharacters();
 
 	UFUNCTION(BlueprintCallable, Category = "Characters")
 	void CreateCharacters(const FMHCreateCharacterRequest& CreateRequest);
@@ -68,19 +55,31 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Characters")
 	void DeleteCharacters(const FMHDeleteCharacterRequest& DeleteRequest);
 
-	UFUNCTION(BlueprintCallable, Category = "Characters")
-	void OpenRegistPage();
-	
+	void GetCharacterInGameData(FGuid CharacterId, const FMHEntryResponse& Completion);
 
-// HANDLE
+	// Delegate
+public:
+	UPROPERTY(BlueprintAssignable, Category = "Login/Event")
+	FOnLoginSuccessSignature OnLoginCompleted;
+
+	UPROPERTY(BlueprintAssignable, Category = "Characters/Event")
+	FOnGetCharactersSignature OnGetCharacters;
+
+	UPROPERTY(BlueprintAssignable, Category = "Characters/Event")
+	FOnCreateCharacterSuccessSignature OnCreateCharacter;
+
+	UPROPERTY(BlueprintAssignable, Category = "Characters/Event")
+	FOnDeleteCharacterSuccessSignature OnDeleteCharacter;
+
+	// Api Response Handle
 private:
 	void HandleLoginResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bConnectedSuccessfully);
 
 	void HandleGetCharactersResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bConnectedSuccessfully);
-	void HandleGetCharacterInGameDataResponse(FHttpRequestPtr Request, FHttpResponsePtr Response,
-		bool bConnectedSuccessfully, FMHEntryResponse Completion);
 
 	void HandleCreateCharacterResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bConnectedSuccessfully);
-	
+
 	void HandleDeleteCharacterResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bConnectedSuccessfully);
+
+	void HandleGetCharacterInGameDataResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bConnectedSuccessfully, FMHEntryResponse Completion);
 };

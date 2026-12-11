@@ -12,10 +12,8 @@ class POTFOLIOMH_API UMHCharacterEntrySubsystem : public UGameInstanceSubsystem
 {
     GENERATED_BODY()
 
+    // Runtime state
 public:
-    virtual void Initialize(FSubsystemCollectionBase& Collection) override;
-    virtual void Deinitialize() override;
-
     UPROPERTY(Transient, BlueprintReadOnly, Category = "Character Entry")
     FGuid SelectedCharacterId;
 
@@ -25,28 +23,39 @@ public:
     UPROPERTY(Transient, BlueprintReadOnly, Category = "Character Entry")
     FMHCharacterInGameData PendingInGameData;
 
+    // Runtime state
+private:
+    uint64 RequestSerial = 0;
+
+    // Lifecycle
 public:
+    virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 
-    UPROPERTY(BlueprintAssignable, Category = "Character Entry")
-    FMHSinglePlayerEntryCompleted OnSinglePlayerEntryCompleted;
+    virtual void Deinitialize() override;
 
+    // Queries
 public:
+    UFUNCTION(BlueprintPure, Category = "Character Entry")
+    bool HasPendingInGameData() const { return PendingInGameData.CharacterId.IsValid(); }
 
+    // Operations
+public:
     UFUNCTION(BlueprintCallable, Category = "Character Entry")
     void SetSelectedCharacterId(FGuid CharacterId);
 
     UFUNCTION(BlueprintCallable, Category = "Character Entry")
     void BeginSinglePlayerEntry();
 
-    UFUNCTION(BlueprintPure, Category = "Character Entry")
-    bool HasPendingInGameData() const { return PendingInGameData.CharacterId.IsValid(); }
-
     UFUNCTION(BlueprintCallable, Category = "Character Entry")
     void ResetEntryState();
 
-private:
-    uint64 RequestSerial = 0;
+    // Delegates
+public:
+    UPROPERTY(BlueprintAssignable, Category = "Character Entry")
+    FMHSinglePlayerEntryCompleted OnSinglePlayerEntryCompleted;
 
+    // Event handlers
+private:
     UFUNCTION()
     void HandleLoginCompleted(bool bSuccess, FString Message);
 

@@ -15,6 +15,7 @@ class POTFOLIOMH_API UMHItemDefinition : public UPrimaryDataAsset
 {
     GENERATED_BODY()
 
+    // Settings
 public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Identify")
     FName ItemId;
@@ -49,8 +50,12 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Inventory")
     bool Stackable = false;
 
+    // Queries
+public:
+    virtual FPrimaryAssetId GetPrimaryAssetId() const override;
+
+    // Blueprint events
+public:
     UFUNCTION(BlueprintImplementableEvent, BlueprintPure, Category = "Equipment")
     void GetMeleeEquipmentStats(FDataTableRowHandle& BaseRow, UMHWeaponData*& WeaponData) const;
-
-    virtual FPrimaryAssetId GetPrimaryAssetId() const override;
 };

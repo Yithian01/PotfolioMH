@@ -84,6 +84,11 @@ void UMHWebApiSubsystem::WebLogin(const FLoginRequest& LoginRequest)
 	Request->ProcessRequest();
 }
 
+void UMHWebApiSubsystem::OpenRegistPage()
+{
+	FPlatformProcess::LaunchURL(*RegisterPageUrl, nullptr, nullptr);
+}
+
 void UMHWebApiSubsystem::GetCharacters()
 {
 	if (AuthToken.AccessToken.IsEmpty())
@@ -175,25 +180,6 @@ void UMHWebApiSubsystem::GetCharacterInGameData(FGuid CharacterId, const FMHEntr
 		&UMHWebApiSubsystem::HandleGetCharacterInGameDataResponse, Completion);
 	if (!Request->ProcessRequest())
 		Completion.ExecuteIfBound({}, TEXT("캐릭터 데이터 요청을 시작할 수 없습니다."));
-}
-
-void UMHWebApiSubsystem::HandleGetCharacterInGameDataResponse(FHttpRequestPtr Request, FHttpResponsePtr Response,
-	bool bConnectedSuccessfully, FMHEntryResponse Completion)
-{
-	FMHCharacterInGameData Data;
-	FString Error;
-	if (!bConnectedSuccessfully || !Response)
-		Error = TEXT("캐릭터 데이터 서버에 연결할 수 없습니다.");
-	else if (Response->GetResponseCode() != 200)
-		Error = FString::Printf(TEXT("캐릭터 데이터 조회 실패 (HTTP %d)"), Response->GetResponseCode());
-	else if (!FMHCharacterInGameData::Parse(Response->GetContentAsString(), Data))
-		Error = TEXT("캐릭터 데이터 응답 형식이 올바르지 않습니다.");
-	Completion.ExecuteIfBound(MoveTemp(Data), MoveTemp(Error));
-}
-
-void UMHWebApiSubsystem::OpenRegistPage()
-{
-	FPlatformProcess::LaunchURL(*RegisterPageUrl, nullptr, nullptr);
 }
 
 void UMHWebApiSubsystem::HandleLoginResponse(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bConnectedSuccessfully)
@@ -304,4 +290,18 @@ void UMHWebApiSubsystem::HandleDeleteCharacterResponse(FHttpRequestPtr Request, 
 		OnDeleteCharacter.Broadcast(false, FString::Printf(TEXT("캐릭터 삭제 실패 (HTTP %d)"), StatusCode));
 		break;
 	}
+}
+
+void UMHWebApiSubsystem::HandleGetCharacterInGameDataResponse(FHttpRequestPtr Request, FHttpResponsePtr Response,
+	bool bConnectedSuccessfully, FMHEntryResponse Completion)
+{
+	FMHCharacterInGameData Data;
+	FString Error;
+	if (!bConnectedSuccessfully || !Response)
+		Error = TEXT("캐릭터 데이터 서버에 연결할 수 없습니다.");
+	else if (Response->GetResponseCode() != 200)
+		Error = FString::Printf(TEXT("캐릭터 데이터 조회 실패 (HTTP %d)"), Response->GetResponseCode());
+	else if (!FMHCharacterInGameData::Parse(Response->GetContentAsString(), Data))
+		Error = TEXT("캐릭터 데이터 응답 형식이 올바르지 않습니다.");
+	Completion.ExecuteIfBound(MoveTemp(Data), MoveTemp(Error));
 }

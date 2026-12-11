@@ -1,15 +1,23 @@
 #include "Data/Combat/MHAttackNotify.h"
 
-#include "Components/MHStatComponent.h"
+#include "Components/Stats/MHStatComponent.h"
 #include "GameFramework/Actor.h"
 #include "Kismet/GameplayStatics.h"
 
 double UMHAttackNotify::GetNotifyAttackPower(const AActor* Attacker) const
 {
-    const auto* Stats = Attacker ? Attacker->FindComponentByClass<UMHStatComponent>() : nullptr;
+    const UMHStatComponent* Stats = nullptr;
+    if (Attacker)
+    {
+        Stats = Attacker->FindComponentByClass<UMHStatComponent>();
+    }
     if (Stats)
         return Stats->GetAttackPower(DamageKind);
-    return DamageKind == EMHDamageKind::Physical ? UMHStatComponent::DefaultPhysicalAttack : 0.0;
+    if (DamageKind == EMHDamageKind::Physical)
+    {
+        return UMHStatComponent::DefaultPhysicalAttack;
+    }
+    return 0.0;
 }
 
 float UMHAttackNotify::ApplyAttackPointDamage(AActor* DamagedActor, float BaseDamage, FVector HitFromDirection,
@@ -20,7 +28,11 @@ float UMHAttackNotify::ApplyAttackPointDamage(AActor* DamagedActor, float BaseDa
         return 0.0f;
 
     const auto* Stats = DamagedActor->FindComponentByClass<UMHStatComponent>();
-    const float Damage = Stats ? static_cast<float>(Stats->CalculateDamageAfterDefense(BaseDamage, DamageKind)) : BaseDamage;
+    float Damage = BaseDamage;
+    if (Stats)
+    {
+        Damage = static_cast<float>(Stats->CalculateDamageAfterDefense(BaseDamage, DamageKind));
+    }
     return UGameplayStatics::ApplyPointDamage(DamagedActor, Damage, HitFromDirection, HitInfo,
         EventInstigator, DamageCauser, nullptr);
 }
