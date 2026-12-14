@@ -114,6 +114,124 @@ bool UMHInventoryComponent::PickupItem(const FMHItemInstance& NewItem, FGuid Ign
     return bSucceeded;
 }
 
+bool UMHInventoryComponent::TryAddEquipmentItem(FGuid TargetItemUID)
+{
+    FIntPoint StartPoint;
+    if (!FindFirstAvailableSlot(TargetItemUID, FIntPoint::ZeroValue, FGuid(), StartPoint))
+    {
+        return false;
+    }
+
+    if (!MoveItem(TargetItemUID, StartPoint))
+    {
+        return false;
+    }
+
+    OnInventoryRefreshRequested();
+    return true;
+}
+
+TMap<int32, FMHItemInstance> UMHInventoryComponent::GetInvnetoryItems() const
+{
+    TMap<int32, FMHItemInstance> ItemsByCellIndex;
+    ItemsByCellIndex.Reserve(InventoryIndexByUID.Num());
+
+    for (const TPair<int32, FGuid>& Cell : InventoryIndexByUID)
+    {
+        ItemsByCellIndex.Add(Cell.Key, GetItemByUID(Cell.Value));
+    }
+
+    return ItemsByCellIndex;
+}
+
+bool UMHInventoryComponent::DropItem(FGuid TargetItemUID)
+{
+    if (!RemoveItemIndexOrAll(TargetItemUID, true))
+    {
+        return false;
+    }
+
+    OnInventoryRefreshRequested();
+    return true;
+}
+
+bool UMHInventoryComponent::RemoveToInventory(FGuid TargetItemUID)
+{
+    if (!RemoveItemIndexOrAll(TargetItemUID, false))
+    {
+        return false;
+    }
+
+    OnInventoryRefreshRequested();
+    return true;
+}
+
+bool UMHInventoryComponent::TryRemoveItem(FGuid TargetItemUID)
+{
+    FIntPoint StartPoint;
+    if (!GetStartPointByUID(TargetItemUID, StartPoint))
+    {
+        return false;
+    }
+
+    const FIntPoint ItemSize = GetItemSizeByUID(TargetItemUID);
+    if (ItemSize.X <= 0 || ItemSize.Y <= 0)
+    {
+        return false;
+    }
+
+    if (!RemoveInventoryItem(StartPoint, ItemSize, TargetItemUID))
+    {
+        return false;
+    }
+
+    OnInventoryRefreshRequested();
+    return true;
+}
+
+bool UMHInventoryComponent::CanPlaceWeapon(FGuid LeftItemUID, FGuid RightItemUID, FGuid IgnoreItemUID, bool& bCanPlaceLeft, bool& bCanPlaceRight)
+{
+    bCanPlaceLeft = false;
+    bCanPlaceRight = false;
+
+    TGuardValue<TMap<FGuid, FIntPoint>> RestoreItemPositions(
+        InventoryItems, TMap<FGuid, FIntPoint>(InventoryItems));
+
+    TGuardValue<TMap<int32, FGuid>> RestoreOccupiedCells(
+        InventoryIndexByUID, TMap<int32, FGuid>(InventoryIndexByUID));
+
+    if (IgnoreItemUID.IsValid())
+    {
+        RemoveItemIndexOrAll(IgnoreItemUID, false);
+    }
+
+    if (LeftItemUID.IsValid())
+    {
+        FIntPoint LeftStartPoint;
+        if (!FindFirstAvailableSlot(
+            LeftItemUID, FIntPoint::ZeroValue, FGuid(), LeftStartPoint))
+        {
+            return false;
+        }
+
+        if (!MoveItem(LeftItemUID, LeftStartPoint))
+        {
+            return false;
+        }
+    }
+
+    bCanPlaceLeft = LeftItemUID.IsValid();
+    bCanPlaceRight = RightItemUID.IsValid();
+
+    if (!bCanPlaceRight)
+    {
+        return true;
+    }
+
+    FIntPoint RightStartPoint;
+    return FindFirstAvailableSlot(RightItemUID, FIntPoint::ZeroValue, FGuid(), RightStartPoint);
+}
+
 bool UMHInventoryComponent::CanPlaceItem(FGuid ItemUID, FIntPoint StartPoint) const
 {
     const int32 ItemIndex = FindItemIndexByUID(ItemUID);
@@ -243,6 +361,39 @@ bool UMHInventoryComponent::AddItem(const FMHItemInstance& NewItem, FIntPoint Ad
     }
 
     return true;
+}
+
+bool UMHInventoryComponent::RemoveInventoryItem(FIntPoint StartPoint, FIntPoint ItemSize, FGuid TargetItemUID)
+{
+    bool bSucceeded = true;
+
+    for (int32 OffsetY = 0; OffsetY < ItemSize.Y; ++OffsetY)
+    {
+        for (int32 OffsetX = 0; OffsetX < ItemSize.X; ++OffsetX)
+        {
+            const int32 X = StartPoint.X + OffsetX;
+            const int32 Y = StartPoint.Y + OffsetY;
+            const int32 CellIndex = Y * MaxWidth + X;
+
+            if (InventoryIndexByUID.Remove(CellIndex) == 0)
+            {
+                bSucceeded = false;
+            }
+        }
+    }
+
+    if (InventoryItems.Remove(TargetItemUID) == 0)
+    {
+        bSucceeded = false;
+    }
+
+    const int32 ItemIndex = FindItemIndexByUID(TargetItemUID);
+    if (ItemIndex != INDEX_NONE)
+    {
+        OwnedItems.RemoveAt(ItemIndex);
+    }
+
+    return bSucceeded;
 }
 
 bool UMHInventoryComponent::CanOccupyInventoryCells(FGuid ItemUID, FIntPoint StartPoint, FIntPoint ItemSize, FGuid IgnoreItemUID) const

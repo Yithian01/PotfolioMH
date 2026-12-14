@@ -43,11 +43,29 @@ public:
 
     UFUNCTION(BlueprintCallable, BlueprintPure = false, Category = "Inventory|Placement")
     bool FindFirstAvailableSlot(FGuid TargetItemUID, FIntPoint TargetItemSize, FGuid IgnoreItemUID, FIntPoint& StartPoint) const;
-    
+
     // Action
 public:
-    UFUNCTION(BlueprintCallable, Category = "Inventory|Items")
+    UFUNCTION(BlueprintCallable, Category = "Inventory|Action")
     bool PickupItem(const FMHItemInstance& NewItem, FGuid IgnoreItemUID);
+
+    UFUNCTION(BlueprintCallable, Category = "Inventory|Action")
+    bool TryAddEquipmentItem(FGuid TargetItemUID);
+
+    UFUNCTION(BlueprintPure, Category = "Inventory|Action")
+    TMap<int32, FMHItemInstance> GetInvnetoryItems() const;
+
+    UFUNCTION(BlueprintCallable, Category = "Inventory|Action")
+    bool DropItem(FGuid TargetItemUID);
+
+    UFUNCTION(BlueprintCallable, Category = "Inventory|Action")
+    bool RemoveToInventory(FGuid TargetItemUID);
+
+    UFUNCTION(BlueprintCallable, Category = "Inventory|Action")
+    bool TryRemoveItem(FGuid TargetItemUID);
+
+    UFUNCTION(BlueprintCallable, Category = "Inventory|Action", meta = (ReturnDisplayName = "Can Place"))
+    bool CanPlaceWeapon(FGuid LeftItemUID, FGuid RightItemUID, FGuid IgnoreItemUID, bool& bCanPlaceLeft, bool& bCanPlaceRight);
 
     // Placement query for the child Blueprint
 protected:
@@ -65,6 +83,9 @@ protected:
 
     UFUNCTION(BlueprintCallable, Category = "Inventory|Internal", meta = (BlueprintProtected = "true"))
     bool AddItem(const FMHItemInstance& NewItem, FIntPoint AddStartPoint);
+
+    UFUNCTION(BlueprintCallable, Category = "Inventory|Internal", meta = (BlueprintProtected = "true"))
+    bool RemoveInventoryItem(FIntPoint StartPoint, FIntPoint ItemSize, FGuid TargetItemUID);
 
     // Event
 protected:
