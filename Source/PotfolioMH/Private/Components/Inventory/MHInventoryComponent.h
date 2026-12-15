@@ -4,10 +4,23 @@
 #include "Data/Item/MHItemInstance.h"
 #include "MHInventoryComponent.generated.h"
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FMHInventoryUpdated);
+
 UCLASS(Blueprintable, meta = (BlueprintSpawnableComponent))
 class POTFOLIOMH_API UMHInventoryComponent : public UActorComponent
 {
     GENERATED_BODY()
+
+    // Inventory UI notifications
+public:
+    UPROPERTY(BlueprintAssignable, Category = "Inventory|UI")
+    FMHInventoryUpdated OnInventoryUpdate;
+    // Inventory UI refresh
+
+public:
+    UFUNCTION(BlueprintCallable, Category = "Inventory|UI")
+    void RefreshInventory();
+
 
     // Inventory grid settings
 protected:
@@ -29,6 +42,8 @@ protected:
 
     UPROPERTY(BlueprintReadWrite, Category = "Inventory|Placement", meta = (BlueprintProtected = "true"))
     TMap<int32, FGuid> InventoryIndexByUID;
+
+
 
     // Item queries
 public:
@@ -87,11 +102,8 @@ protected:
     UFUNCTION(BlueprintCallable, Category = "Inventory|Internal", meta = (BlueprintProtected = "true"))
     bool RemoveInventoryItem(FIntPoint StartPoint, FIntPoint ItemSize, FGuid TargetItemUID);
 
-    // Event
-protected:
-    UFUNCTION(BlueprintImplementableEvent, Category = "Inventory|UI")
-    void OnInventoryRefreshRequested();
-
+    UFUNCTION(BlueprintCallable, Category = "Inventory|Internal", meta = (BlueprintProtected = "true"))
+    bool TryMoveInventoryItem(FGuid ItemUID, FIntPoint StartPoint);
 
     // Internal cell validation
 private:

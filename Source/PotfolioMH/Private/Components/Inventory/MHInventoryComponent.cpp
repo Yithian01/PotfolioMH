@@ -1,5 +1,17 @@
 #include "Components/Inventory/MHInventoryComponent.h"
 #include "Data/Item/MHItemDefinition.h"
+#include "GameFramework/Pawn.h"
+
+void UMHInventoryComponent::RefreshInventory()
+{
+    const APawn* OwnerPawn = Cast<APawn>(GetOwner());
+    if (!IsValid(OwnerPawn) || !OwnerPawn->IsLocallyControlled())
+    {
+        return;
+    }
+
+    OnInventoryUpdate.Broadcast();
+}
 
 FMHItemInstance UMHInventoryComponent::GetItemByUID(FGuid ItemUID) const
 {
@@ -109,7 +121,7 @@ bool UMHInventoryComponent::PickupItem(const FMHItemInstance& NewItem, FGuid Ign
     }
 
     const bool bSucceeded = AddItem(NewItem, StartPoint);
-    OnInventoryRefreshRequested();
+    RefreshInventory();
 
     return bSucceeded;
 }
@@ -127,7 +139,7 @@ bool UMHInventoryComponent::TryAddEquipmentItem(FGuid TargetItemUID)
         return false;
     }
 
-    OnInventoryRefreshRequested();
+    RefreshInventory();
     return true;
 }
 
@@ -151,7 +163,7 @@ bool UMHInventoryComponent::DropItem(FGuid TargetItemUID)
         return false;
     }
 
-    OnInventoryRefreshRequested();
+    RefreshInventory();
     return true;
 }
 
@@ -162,7 +174,7 @@ bool UMHInventoryComponent::RemoveToInventory(FGuid TargetItemUID)
         return false;
     }
 
-    OnInventoryRefreshRequested();
+    RefreshInventory();
     return true;
 }
 
@@ -185,7 +197,7 @@ bool UMHInventoryComponent::TryRemoveItem(FGuid TargetItemUID)
         return false;
     }
 
-    OnInventoryRefreshRequested();
+    RefreshInventory();
     return true;
 }
 
@@ -395,6 +407,20 @@ bool UMHInventoryComponent::RemoveInventoryItem(FIntPoint StartPoint, FIntPoint 
 
     return bSucceeded;
 }
+
+bool UMHInventoryComponent::TryMoveInventoryItem(FGuid ItemUID, FIntPoint StartPoint)
+{
+    if (!CanPlaceItem(ItemUID, StartPoint))
+    {
+        return false;
+    }
+
+    const bool bMoved = MoveItem(ItemUID, StartPoint);
+    RefreshInventory();
+
+    return bMoved;
+}
+
 
 bool UMHInventoryComponent::CanOccupyInventoryCells(FGuid ItemUID, FIntPoint StartPoint, FIntPoint ItemSize, FGuid IgnoreItemUID) const
 {
