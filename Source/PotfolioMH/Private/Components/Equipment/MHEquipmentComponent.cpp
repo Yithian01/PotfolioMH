@@ -1,6 +1,245 @@
 #include "Components/Equipment/MHEquipmentComponent.h"
+#include "Components/Inventory/MHInventoryComponent.h"
+#include "Components/Stats/MHPlayerStatComponent.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/Actor.h"
+#include "Data/Item/MHItemDefinition.h"
 
 #include "Net/UnrealNetwork.h"
+
+bool UMHEquipmentComponent::TryUnequipItem(EMHEquipmentSlot TargetSlot, FGuid TargetItemUID, EMHEquipmentSlot& UnequipSlot, FGuid& UnequipItemUID)
+{
+    UnequipSlot = EMHEquipmentSlot::None;
+    UnequipItemUID = FGuid();
+
+    const FGuid* EquippedItemUID = EquipmentItems.Find(TargetSlot);
+    if (!TargetItemUID.IsValid() || !EquippedItemUID || *EquippedItemUID != TargetItemUID)
+    {
+        return false;
+    }
+
+    UMHInventoryComponent* Inventory = GetOrCreateInventoryComponent();
+    if (!IsValid(Inventory))
+    {
+        return false;
+    }
+
+    if (!RemoveEquipmentItem(TargetSlot))
+    {
+        return false;
+    }
+
+    if (!Inventory->TryAddEquipmentItem(TargetItemUID))
+    {
+        AddEquipmentItem(TargetSlot, TargetItemUID);
+        return false;
+    }
+
+    RefreshItem(TargetSlot, FMHItemInstance{});
+
+    UnequipSlot = TargetSlot;
+    UnequipItemUID = TargetItemUID;
+    return true;
+}
+
+bool UMHEquipmentComponent::DropEquipmentItem(EMHEquipmentSlot SlotType)
+{
+    if (!RemoveEquipmentItem(SlotType))
+    {
+        return false;
+    }
+
+    RefreshItem(SlotType, FMHItemInstance{});
+    return true;
+}
+
+bool UMHEquipmentComponent::GetEquippedItemUID(EMHEquipmentSlot Slot, FGuid& ItemUID) const
+{
+    const FGuid* FoundItemUID = EquipmentItems.Find(Slot);
+    if (!FoundItemUID)
+    {
+        ItemUID = FGuid();
+        return false;
+    }
+
+    ItemUID = *FoundItemUID;
+    return true;
+}
+
+bool UMHEquipmentComponent::IsTwoHandedItem(const FMHItemInstance& TargetItem) const
+{
+    const UMHItemDefinition* ItemDefinition = TargetItem.ItemDefinition.Get();
+    if (!IsValid(ItemDefinition))
+    {
+        return false;
+    }
+
+    return ItemDefinition->UsesBothHands();
+}
+
+EMHWeaponBehaviorType UMHEquipmentComponent::GetCurrentWeaponBehaviorState(bool& bOutEquipLeftWeapon)
+{
+    bOutEquipLeftWeapon = false;
+
+    FGuid RightWeaponUID;
+    const bool bHasRightWeapon =
+        GetEquippedItemUID(EMHEquipmentSlot::RightWeapon, RightWeaponUID) &&
+        RightWeaponUID.IsValid();
+
+    const bool bHasLeftWeapon =
+        EquipmentItems.Contains(EMHEquipmentSlot::LeftWeapon);
+
+    if (!bHasRightWeapon)
+    {
+        if (bHasLeftWeapon)
+        {
+            bOutEquipLeftWeapon = true;
+            return EMHWeaponBehaviorType::OneHandedMelee;
+        }
+
+        return EMHWeaponBehaviorType::Unarmed;
+    }
+
+    UMHInventoryComponent* Inventory = GetOrCreateInventoryComponent();
+    if (IsValid(Inventory))
+    {
+        const FMHItemInstance RightWeapon = Inventory->GetItemByUID(RightWeaponUID);
+        if (IsTwoHandedItem(RightWeapon))
+        {
+            return EMHWeaponBehaviorType::TwoHandedMelee;
+        }
+    }
+
+    if (bHasLeftWeapon)
+    {
+        return EMHWeaponBehaviorType::DualMelee;
+    }
+
+    return EMHWeaponBehaviorType::OneHandedMelee;
+}
+
+
+void UMHEquipmentComponent::AddEquipmentItem(EMHEquipmentSlot Slot, FGuid ItemUID)
+{
+    EquipmentItems.Add(Slot, ItemUID);
+}
+
+bool UMHEquipmentComponent::RemoveEquipmentItem(EMHEquipmentSlot TargetSlot)
+{
+    return EquipmentItems.Remove(TargetSlot) > 0;
+}
+
+UMHInventoryComponent* UMHEquipmentComponent::GetOrCreateInventoryComponent()
+{
+    if (IsValid(InventoryComponentRef.Get()))
+    {
+        return InventoryComponentRef.Get();
+    }
+
+    AActor* Owner = GetOwner();
+    if (!IsValid(Owner))
+    {
+        return nullptr;
+    }
+
+    InventoryComponentRef = Owner->FindComponentByClass<UMHInventoryComponent>();
+    return InventoryComponentRef.Get();
+}
+
+void UMHEquipmentComponent::RefreshItem( EMHEquipmentSlot ChangedSlot, const FMHItemInstance& EquipmentItem)
+{
+    AActor* Owner = GetOwner();
+    if (!IsValid(Owner))
+    {
+        return;
+    }
+
+    UMHPlayerStatComponent* PlayerStats = Owner->FindComponentByClass<UMHPlayerStatComponent>();
+    if (IsValid(PlayerStats))
+    {
+        PlayerStats->UpdateEquipmentModifiers(ChangedSlot, EquipmentItem);
+    }
+
+    const APawn* OwnerPawn = Cast<APawn>(Owner);
+    if (IsValid(OwnerPawn) && OwnerPawn->IsLocallyControlled())
+    {
+        OnEquipmentChanged.Broadcast(ChangedSlot, EquipmentItem);
+    }
+}
+
+bool UMHEquipmentComponent::FindCanEquipSlot(
+    EMHEquipmentSlot SlotType,
+    FGuid TargetItemUID,
+    EMHEquipmentSlot& FindSlot)
+{
+    if (SlotType == EMHEquipmentSlot::Ring)
+    {
+        FindSlot = EMHEquipmentSlot::LeftRing;
+        if (!EquipmentItems.Contains(FindSlot))
+        {
+            return false;
+        }
+
+        if (!EquipmentItems.Contains(EMHEquipmentSlot::RightRing))
+        {
+            FindSlot = EMHEquipmentSlot::RightRing;
+            return false;
+        }
+
+        return true;
+    }
+
+    const bool bIsWeaponSlot =
+        SlotType == EMHEquipmentSlot::Weapon ||
+        SlotType == EMHEquipmentSlot::LeftWeapon ||
+        SlotType == EMHEquipmentSlot::RightWeapon;
+
+    if (!bIsWeaponSlot)
+    {
+        FindSlot = SlotType;
+        return EquipmentItems.Contains(FindSlot);
+    }
+
+    const FGuid* RightWeaponUID = EquipmentItems.Find(EMHEquipmentSlot::RightWeapon);
+    const bool bHasRightWeapon = RightWeaponUID != nullptr;
+    const bool bHasLeftWeapon = EquipmentItems.Contains(EMHEquipmentSlot::LeftWeapon);
+
+    UMHInventoryComponent* Inventory = GetOrCreateInventoryComponent();
+
+    if (IsValid(Inventory) && IsTwoHandedItem(Inventory->GetItemByUID(TargetItemUID)))
+    {
+        FindSlot = EMHEquipmentSlot::RightWeapon;
+        return bHasRightWeapon || bHasLeftWeapon;
+    }
+
+    if (SlotType == EMHEquipmentSlot::Weapon)
+    {
+        FindSlot = EMHEquipmentSlot::LeftWeapon;
+        return bHasRightWeapon;
+    }
+
+    FindSlot = EMHEquipmentSlot::RightWeapon;
+
+    if (!bHasRightWeapon)
+    {
+        return false;
+    }
+
+    if (IsValid(Inventory) && IsTwoHandedItem(Inventory->GetItemByUID(*RightWeaponUID)))
+    {
+        return true;
+    }
+
+    if (!bHasLeftWeapon)
+    {
+        FindSlot = EMHEquipmentSlot::LeftWeapon;
+        return false;
+    }
+
+    return true;
+}
+
+
 
 void UMHEquipmentComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {

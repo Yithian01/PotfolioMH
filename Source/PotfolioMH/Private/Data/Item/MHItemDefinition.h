@@ -54,6 +54,11 @@ public:
 public:
     virtual FPrimaryAssetId GetPrimaryAssetId() const override;
 
+    UFUNCTION(BlueprintNativeEvent, BlueprintPure, Category = "Item|Equipment")
+    bool UsesBothHands() const;
+
+    virtual bool UsesBothHands_Implementation() const;
+
     // Blueprint events
 public:
     UFUNCTION(BlueprintImplementableEvent, BlueprintPure, Category = "Equipment")

@@ -3,14 +3,48 @@
 #include "Components/ActorComponent.h"
 #include "Data/Item/MHEquipmentSlot.h"
 #include "Data/Combat/MHWeaponBehaviorType.h"
+#include "Data/Item/MHItemInstance.h"
 #include "MHEquipmentComponent.generated.h"
 
 class UMHWeaponData;
+class UMHInventoryComponent;
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FMHOnEquipmentChanged, EMHEquipmentSlot, ChangedSlot, FMHItemInstance, EquipmentItem);
 
 UCLASS(Blueprintable, meta = (BlueprintSpawnableComponent))
 class POTFOLIOMH_API UMHEquipmentComponent : public UActorComponent
 {
     GENERATED_BODY()
+
+
+    // Equipment change notifications
+public:
+    UPROPERTY(BlueprintAssignable, BlueprintCallable, Category = "Equipment|Events")
+    FMHOnEquipmentChanged OnEquipmentChanged;
+
+    // Cached component references
+private:
+    UPROPERTY(Transient)
+    TObjectPtr<UMHInventoryComponent> InventoryComponentRef = nullptr;
+
+    // Equipment actions
+public:
+    UFUNCTION(BlueprintCallable, Category = "Equipment|Action", meta = (ReturnDisplayName = "bIsSucceeded"))
+    bool TryUnequipItem(EMHEquipmentSlot TargetSlot, FGuid TargetItemUID, EMHEquipmentSlot& UnequipSlot, FGuid& UnequipItemUID);
+
+    UFUNCTION(BlueprintCallable, Category = "Equipment|Action", meta = (ReturnDisplayName = "bSucceeded"))
+    bool DropEquipmentItem(EMHEquipmentSlot SlotType);
+
+    // Equipment queries
+public:
+    UFUNCTION(BlueprintPure, Category = "Equipment|Query", meta = (ReturnDisplayName = "bSucceeded"))
+    bool GetEquippedItemUID(EMHEquipmentSlot Slot, FGuid& ItemUID) const;
+
+    UFUNCTION(BlueprintPure, Category = "Equipment|Query", meta = (ReturnDisplayName = "bIsTwoHanded"))
+    bool IsTwoHandedItem(const FMHItemInstance& TargetItem) const;
+
+    UFUNCTION(BlueprintPure, Category = "Equipment|Visual|Query", meta = (ReturnDisplayName = "CurrentWeaponBehaviorState"))
+    EMHWeaponBehaviorType GetCurrentWeaponBehaviorState(UPARAM(DisplayName = "bEquipLeftWeapon") bool& bOutEquipLeftWeapon);
 
 
     // Equipment Item UIDs by Slot
@@ -31,9 +65,32 @@ protected:
     UPROPERTY(Replicated, BlueprintReadWrite, Category = "Equipment|Weapon", meta = (BlueprintProtected = "true"))
     EMHWeaponBehaviorType CurrentWeaponBehaviorState = EMHWeaponBehaviorType::Unarmed;
 
+
+
+    // Equipment slot updates
+protected:
+    UFUNCTION(BlueprintCallable, Category = "Equipment|Internal", meta = (BlueprintProtected = "true"))
+    void AddEquipmentItem(EMHEquipmentSlot Slot, FGuid ItemUID);
+
+    UFUNCTION(BlueprintCallable, Category = "Equipment|Internal", meta = (BlueprintProtected = "true", ReturnDisplayName = "bSucceeded"))
+    bool RemoveEquipmentItem(EMHEquipmentSlot TargetSlot);
+
+    UFUNCTION(BlueprintPure, Category = "Equipment|Internal", meta = (BlueprintProtected = "true", ReturnDisplayName = "InventoryComponentRef"))
+    UMHInventoryComponent* GetOrCreateInventoryComponent();
+
+    UFUNCTION(BlueprintCallable, Category = "Equipment|Internal", meta = (BlueprintProtected = "true", AutoCreateRefTerm = "EquipmentItem"))
+    void RefreshItem(EMHEquipmentSlot ChangedSlot, const FMHItemInstance& EquipmentItem);
+
+protected:
+    UFUNCTION(BlueprintPure, Category = "Equipment|Internal|Query",
+        meta = (BlueprintProtected = "true", ReturnDisplayName = "bExist"))
+    bool FindCanEquipSlot(
+        EMHEquipmentSlot SlotType,
+        FGuid TargetItemUID,
+        EMHEquipmentSlot& FindSlot);
+
     // Network replication
 public:
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
-
 
 };

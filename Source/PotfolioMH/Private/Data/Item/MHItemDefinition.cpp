@@ -25,3 +25,8 @@ FPrimaryAssetId UMHItemDefinition::GetPrimaryAssetId() const
     return FPrimaryAssetId(FPackageName::GetShortFName(TypeRoot->GetOutermost()->GetFName()),
         FPackageName::GetShortFName(GetOutermost()->GetFName()));
 }
+
+bool UMHItemDefinition::UsesBothHands_Implementation() const
+{
+    return false;
+}
