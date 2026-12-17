@@ -77,6 +77,22 @@ bool UMHEquipmentComponent::IsTwoHandedItem(const FMHItemInstance& TargetItem) c
     return ItemDefinition->UsesBothHands();
 }
 
+bool UMHEquipmentComponent::CanEquipItem(EMHEquipmentSlot TargetSlot, FGuid TargetItemUID, EMHEquipmentSlot& SwapSlot, FGuid& EquippedItemUID)
+{
+    SwapSlot = EMHEquipmentSlot::None;
+    EquippedItemUID = FGuid();
+
+    EMHEquipmentSlot FoundSlot = EMHEquipmentSlot::None;
+    const bool bExist = FindCanEquipSlot(TargetSlot, FGuid(), FoundSlot);
+    if (!bExist)
+    {
+        return false;
+    }
+
+    SwapSlot = FoundSlot;
+    return !GetEquippedItemUID(SwapSlot, EquippedItemUID);
+}
+
 EMHWeaponBehaviorType UMHEquipmentComponent::GetCurrentWeaponBehaviorState(bool& bOutEquipLeftWeapon)
 {
     bOutEquipLeftWeapon = false;
@@ -166,6 +182,102 @@ void UMHEquipmentComponent::RefreshItem( EMHEquipmentSlot ChangedSlot, const FMH
         OnEquipmentChanged.Broadcast(ChangedSlot, EquipmentItem);
     }
 }
+
+bool UMHEquipmentComponent::EquipToInventoryItem(EMHEquipmentSlot TargetSlot, FGuid TargetItemUID)
+{
+    UMHInventoryComponent* Inventory = GetOrCreateInventoryComponent();
+    if (!IsValid(Inventory))
+    {
+        return false;
+    }
+
+    EMHEquipmentSlot FindSlot = EMHEquipmentSlot::None;
+    FindCanEquipSlot(TargetSlot, TargetItemUID, FindSlot);
+
+    if (!Inventory->RemoveToInventory(TargetItemUID))
+    {
+        return false;
+    }
+
+    AddEquipmentItem(FindSlot, TargetItemUID);
+
+    const FMHItemInstance EquipmentItem = Inventory->GetItemByUID(TargetItemUID);
+    RefreshItem(FindSlot, EquipmentItem);
+    return true;
+}
+
+bool UMHEquipmentComponent::SwapEquipToEquipItem(EMHEquipmentSlot TargetSlot, EMHEquipmentSlot OriginSlot, FGuid OriginItemUID)
+{
+    if (OriginSlot == EMHEquipmentSlot::None ||
+        TargetSlot == EMHEquipmentSlot::None ||
+        OriginSlot == TargetSlot ||
+        !OriginItemUID.IsValid())
+    {
+        return false;
+    }
+
+    FGuid EquippedOriginUID;
+    if (!GetEquippedItemUID(OriginSlot, EquippedOriginUID) ||
+        EquippedOriginUID != OriginItemUID)
+    {
+        return false;
+    }
+
+    UMHInventoryComponent* Inventory = GetOrCreateInventoryComponent();
+    if (!IsValid(Inventory))
+    {
+        return false;
+    }
+
+    const FMHItemInstance OriginItem = Inventory->GetItemByUID(OriginItemUID);
+    if (OriginItem.ItemUID != OriginItemUID ||
+        !IsValid(OriginItem.ItemDefinition.Get()))
+    {
+        return false;
+    }
+
+    if (TargetSlot == EMHEquipmentSlot::LeftWeapon && IsTwoHandedItem(OriginItem))
+    {
+        return false;
+    }
+
+    FGuid TargetItemUID;
+    if (GetEquippedItemUID(TargetSlot, TargetItemUID))
+    {
+        const FMHItemInstance TargetItem = Inventory->GetItemByUID(TargetItemUID);
+        if (!TargetItemUID.IsValid() ||
+            TargetItem.ItemUID != TargetItemUID ||
+            !IsValid(TargetItem.ItemDefinition.Get()))
+        {
+            return false;
+        }
+
+        if (OriginSlot == EMHEquipmentSlot::LeftWeapon && IsTwoHandedItem(TargetItem))
+        {
+            return false;
+        }
+
+        AddEquipmentItem(TargetSlot, OriginItemUID);
+        AddEquipmentItem(OriginSlot, TargetItemUID);
+
+        RefreshItem(TargetSlot, OriginItem);
+        RefreshItem(OriginSlot, TargetItem);
+        return true;
+    }
+
+    if (!RemoveEquipmentItem(OriginSlot))
+    {
+        return false;
+    }
+
+    AddEquipmentItem(TargetSlot, OriginItemUID);
+
+    RefreshItem(OriginSlot, FMHItemInstance{});
+    RefreshItem(TargetSlot, OriginItem);
+    return true;
+}
+
+
 
 bool UMHEquipmentComponent::FindCanEquipSlot(
     EMHEquipmentSlot SlotType,

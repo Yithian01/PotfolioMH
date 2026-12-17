@@ -46,6 +46,9 @@ public:
     UFUNCTION(BlueprintPure, Category = "Equipment|Visual|Query", meta = (ReturnDisplayName = "CurrentWeaponBehaviorState"))
     EMHWeaponBehaviorType GetCurrentWeaponBehaviorState(UPARAM(DisplayName = "bEquipLeftWeapon") bool& bOutEquipLeftWeapon);
 
+    UFUNCTION(BlueprintPure, Category = "Equipment|Query", meta = (ReturnDisplayName = "bCanEquip"))
+    bool CanEquipItem(EMHEquipmentSlot TargetSlot, FGuid TargetItemUID, EMHEquipmentSlot& SwapSlot, FGuid& EquippedItemUID);
+
 
     // Equipment Item UIDs by Slot
 protected:
@@ -81,13 +84,16 @@ protected:
     UFUNCTION(BlueprintCallable, Category = "Equipment|Internal", meta = (BlueprintProtected = "true", AutoCreateRefTerm = "EquipmentItem"))
     void RefreshItem(EMHEquipmentSlot ChangedSlot, const FMHItemInstance& EquipmentItem);
 
+    UFUNCTION(BlueprintCallable, Category = "Equipment|Internal|Action", meta = (BlueprintProtected = "true", ReturnDisplayName = "bSucceeded"))
+    bool EquipToInventoryItem(EMHEquipmentSlot TargetSlot, FGuid TargetItemUID);
+
+    UFUNCTION(BlueprintCallable, Category = "Equipment|Internal|Action", meta = (BlueprintProtected = "true", ReturnDisplayName = "bSucceeded"))
+    bool SwapEquipToEquipItem(EMHEquipmentSlot TargetSlot, EMHEquipmentSlot OriginSlot, FGuid OriginItemUID);
+
+
 protected:
-    UFUNCTION(BlueprintPure, Category = "Equipment|Internal|Query",
-        meta = (BlueprintProtected = "true", ReturnDisplayName = "bExist"))
-    bool FindCanEquipSlot(
-        EMHEquipmentSlot SlotType,
-        FGuid TargetItemUID,
-        EMHEquipmentSlot& FindSlot);
+    UFUNCTION(BlueprintPure, Category = "Equipment|Internal|Query", meta = (BlueprintProtected = "true", ReturnDisplayName = "bExist"))
+    bool FindCanEquipSlot(EMHEquipmentSlot SlotType, FGuid TargetItemUID, EMHEquipmentSlot& FindSlot);
 
     // Network replication
 public:
