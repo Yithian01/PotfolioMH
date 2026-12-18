@@ -43,6 +43,16 @@ public:
 
     // Equipment queries
 public:
+    EMHWeaponBehaviorType GetWeaponBehaviorState() const
+    {
+        return CurrentWeaponBehaviorState;
+    }
+
+    bool IsLeftWeaponEquipped() const
+    {
+        return bEquipLeftWeapon;
+    }
+
     UFUNCTION(BlueprintPure, Category = "Equipment|Query", meta = (ReturnDisplayName = "bSucceeded"))
     bool GetEquippedItemUID(EMHEquipmentSlot Slot, FGuid& ItemUID) const;
 
