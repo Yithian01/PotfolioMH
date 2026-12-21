@@ -10,7 +10,12 @@
 
 class UAnimMontage;
 class UMHWeaponData;
+class UStaticMesh;
+class UMHItemDefinition;
+class UStaticMeshComponent;
 class UMHInventoryComponent;
+class UMHPlayerStatComponent;
+
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FMHOnEquipmentChanged, EMHEquipmentSlot, ChangedSlot, FMHItemInstance, EquipmentItem);
 
@@ -29,6 +34,11 @@ public:
 private:
     UPROPERTY(Transient)
     TObjectPtr<UMHInventoryComponent> InventoryComponentRef = nullptr;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UMHPlayerStatComponent> PlayerStatComponentRef = nullptr;
+
+
 
     // Equipment actions
 public:
@@ -73,6 +83,10 @@ public:
     UFUNCTION(BlueprintPure, Category = "Equipment|Visual|Query")
     UAnimMontage* GetMeleeWeaponMontage(EMHMeleeBehaviorType BehaviorType, bool& bSucceeded) const;
 
+    UFUNCTION(BlueprintCallable, Category = "Equipment|Visual", meta = (ReturnDisplayName = "bSucceeded"))
+    bool HandleUpdateEquipmentVisual(EMHEquipmentSlot UpdatedSlot);
+
+
     // Equipment Item UIDs by Slot
 protected:
     UPROPERTY(BlueprintReadWrite, Category = "Equipment|Data", meta = (BlueprintProtected = "true"))
@@ -83,6 +97,19 @@ protected:
     UPROPERTY(Replicated, EditDefaultsOnly, BlueprintReadWrite, Category = "Equipment|Weapon", meta = (BlueprintProtected = "true"))
     TObjectPtr<UMHWeaponData> CurrentWeaponData = nullptr;
 
+    // Visual
+protected:
+    UPROPERTY(Transient, BlueprintReadOnly, Category = "Equipment|Visual")
+    TMap<EMHEquipmentSlot, TObjectPtr<UStaticMeshComponent>> EquipmentVisualSlots;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Equipment|Weapon")
+    TObjectPtr<UMHWeaponData> UnarmedWeaponData = nullptr;
+
+    // Equipment visual initialization
+public:
+    UFUNCTION(BlueprintCallable, Category = "Equipment|Visual|Initialization")
+    void InitializeEquipmentVisualSlots(const TMap<EMHEquipmentSlot, UStaticMeshComponent*>& VisualSlots);
+
     // Weapon state
 protected:
     UPROPERTY(BlueprintReadWrite, Category = "Equipment|Weapon", meta = (BlueprintProtected = "true"))
@@ -90,8 +117,6 @@ protected:
 
     UPROPERTY(Replicated, BlueprintReadWrite, Category = "Equipment|Weapon", meta = (BlueprintProtected = "true"))
     EMHWeaponBehaviorType CurrentWeaponBehaviorState = EMHWeaponBehaviorType::Unarmed;
-
-
 
     // Equipment slot updates
 protected:
@@ -119,15 +144,80 @@ protected:
     UFUNCTION(BlueprintCallable, Category = "Equipment|Internal|Action", meta = (BlueprintProtected = "true", ReturnDisplayName = "bSucceeded"))
     bool SwapEquipToInventoryItem(EMHEquipmentSlot EquippedSlot, FGuid EquippedItemUID, FGuid InventoryItemUID);
 
-    
-
-
 protected:
     UFUNCTION(BlueprintPure, Category = "Equipment|Internal|Query", meta = (BlueprintProtected = "true", ReturnDisplayName = "bExist"))
     bool FindCanEquipSlot(EMHEquipmentSlot SlotType, FGuid TargetItemUID, EMHEquipmentSlot& FindSlot);
+
     UFUNCTION(BlueprintCallable, Category = "Equipment|Internal|Query", meta = (BlueprintProtected = "true", ReturnDisplayName = "bCanEquip"))
     bool CanEquipWeaponsToInventory(FGuid IgnoreItemUID, EMHEquipmentSlot TargetSlot, bool& bSwapLeftSlot, bool& bSwapRightSlot);
 
+    UFUNCTION(BlueprintCallable, Category = "Equipment|Visual|Query", meta = (BlueprintProtected = "true"))
+    void GetEquipmentInfoByUID(
+        EMHEquipmentSlot EquipmentSlot,
+        UStaticMesh*& EquipmentStaticMesh,
+        FName& RightSocketName,
+        FName& LeftSocketName,
+        UMHWeaponData*& WeaponData
+    );
+
+    UFUNCTION(BlueprintCallable, Category = "Equipment|Visual", meta = (BlueprintProtected = "true"))
+    void UpdateArmorVisual(EMHEquipmentSlot UpdatedSlot);
+
+    UFUNCTION(BlueprintCallable, Category = "Equipment|Visual",
+        meta = (BlueprintProtected = "true", ReturnDisplayName = "WeaponBehaviorState"))
+    EMHWeaponBehaviorType UpdateWeaponVisual();
+
+    // Internal weapon visual application
+private:
+    void ApplyWeaponVisual(
+        EMHEquipmentSlot EquipmentSlot,
+        UStaticMesh* WeaponMesh,
+        FName SocketName
+    );
+
+    // Server equipment RPC
+public:
+    UFUNCTION(Server, Reliable, BlueprintCallable, Category = "Equipment|Network|Server")
+    void C2S_UnequipItem(EMHEquipmentSlot TargetSlot, FGuid TargetItemUID );
+
+    virtual void C2S_UnequipItem_Implementation(EMHEquipmentSlot TargetSlot, FGuid TargetItemUID);
+
+    UFUNCTION(Server, Reliable, BlueprintCallable, Category = "Equipment|Network|Server")
+    void C2S_EquipmentItem(
+        EMHEquipmentSlot TargetSlot,
+        EMHStorageType StorageType,
+        EMHEquipmentSlot EquippedSlotType,
+        FGuid TargetItemUID
+    );
+
+    virtual void C2S_EquipmentItem_Implementation(
+        EMHEquipmentSlot TargetSlot,
+        EMHStorageType StorageType,
+        EMHEquipmentSlot EquippedSlotType,
+        FGuid TargetItemUID
+    );
+
+    // Client equipment RPC
+protected:
+    UFUNCTION(Client, Reliable, BlueprintCallable, Category = "Equipment|Network|Client", meta = (BlueprintProtected = "true"))
+    void S2C_UnequipItem(EMHEquipmentSlot TargetSlot, FGuid TargetItemUID);
+
+    virtual void S2C_UnequipItem_Implementation(EMHEquipmentSlot TargetSlot, FGuid TargetItemUID);
+
+    UFUNCTION(Client, Reliable, BlueprintCallable, Category = "Equipment|Network|Client", meta = (BlueprintProtected = "true"))
+    void S2C_EquipmentItem(
+        EMHEquipmentSlot TargetSlot,
+        EMHStorageType StorageType,
+        EMHEquipmentSlot EquippedSlotType,
+        FGuid EquippedItemUID
+    );
+
+    virtual void S2C_EquipmentItem_Implementation(
+        EMHEquipmentSlot TargetSlot,
+        EMHStorageType StorageType,
+        EMHEquipmentSlot EquippedSlotType,
+        FGuid EquippedItemUID
+    );
 
 
     // Network replication

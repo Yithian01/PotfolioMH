@@ -59,6 +59,14 @@ public:
 
     virtual bool UsesBothHands_Implementation() const;
 
+    // Equipment visual queries
+public:
+    UFUNCTION(BlueprintNativeEvent, BlueprintPure, Category = "Item|Equipment|Visual")
+    bool GetEquipmentVisualInfo(UStaticMesh*& EquipmentStaticMesh, FName& RightSocketName, FName& LeftSocketName) const;
+
+    virtual bool GetEquipmentVisualInfo_Implementation(UStaticMesh*& EquipmentStaticMesh, FName& RightSocketName, FName& LeftSocketName) const;
+
+
     // Blueprint events
 public:
     UFUNCTION(BlueprintImplementableEvent, BlueprintPure, Category = "Equipment")

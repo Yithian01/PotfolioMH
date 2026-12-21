@@ -1,10 +1,13 @@
 #include "Components/Equipment/MHEquipmentComponent.h"
 #include "Components/Inventory/MHInventoryComponent.h"
 #include "Components/Stats/MHPlayerStatComponent.h"
+#include "Utils/MHComponentUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/Actor.h"
 #include "Data/Item/MHItemDefinition.h"
 #include "Data/Combat/Weapon/MHMeleeWeaponData.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/Combat/MHCombatComponent.h"
 #include "Animation/AnimMontage.h"
 
 
@@ -169,6 +172,286 @@ UAnimMontage* UMHEquipmentComponent::GetMeleeWeaponMontage(EMHMeleeBehaviorType 
     return Montage;
 }
 
+void UMHEquipmentComponent::GetEquipmentInfoByUID(EMHEquipmentSlot EquipmentSlot, UStaticMesh*& EquipmentStaticMesh, FName& RightSocketName, FName& LeftSocketName, UMHWeaponData*& WeaponData)
+{
+    EquipmentStaticMesh = nullptr;
+    RightSocketName = NAME_None;
+    LeftSocketName = NAME_None;
+    WeaponData = nullptr;
+
+    FGuid ItemUID;
+
+    if (!GetEquippedItemUID(EquipmentSlot, ItemUID))
+    {
+        return;
+    }
+
+    if (!ItemUID.IsValid())
+    {
+        return;
+    }
+
+    UMHInventoryComponent* Inventory = GetOrCreateInventoryComponent();
+
+    if (!IsValid(Inventory))
+    {
+        return;
+    }
+
+    const FMHItemInstance Item = Inventory->GetItemByUID(ItemUID);
+
+    UMHItemDefinition* ItemDefinition = Item.ItemDefinition.Get();
+
+    if (!IsValid(ItemDefinition))
+    {
+        return;
+    }
+
+    if (!ItemDefinition->GetEquipmentVisualInfo(
+        EquipmentStaticMesh,
+        RightSocketName,
+        LeftSocketName))
+    {
+        return;
+    }
+
+
+    FDataTableRowHandle BaseRow;
+
+    ItemDefinition->GetMeleeEquipmentStats(
+        BaseRow,
+        WeaponData
+    );
+}
+
+bool UMHEquipmentComponent::HandleUpdateEquipmentVisual(EMHEquipmentSlot UpdatedSlot)
+{
+    switch (UpdatedSlot)
+    {
+        case EMHEquipmentSlot::Weapon:
+        case EMHEquipmentSlot::RightWeapon:
+        case EMHEquipmentSlot::LeftWeapon:
+        {
+            // Update weapon visuals and behavior state
+            CurrentWeaponBehaviorState = UpdateWeaponVisual();
+
+            // Find owner
+            AActor* Owner = GetOwner();
+            if (!IsValid(Owner))
+            {
+                return false;
+            }
+
+            // Find combat component
+            UMHCombatComponent* CombatComponent =
+                Owner->FindComponentByClass<UMHCombatComponent>();
+
+            if (!IsValid(CombatComponent))
+            {
+                return false;
+            }
+
+            // Find player stat component
+            UMHPlayerStatComponent* StatComponent =
+                Owner->FindComponentByClass<UMHPlayerStatComponent>();
+
+            if (!IsValid(StatComponent))
+            {
+                return false;
+            }
+
+            // Refresh combat settings
+            CombatComponent->InitializeCombat(this, StatComponent);
+
+            return true;
+        }
+
+        case EMHEquipmentSlot::Helmet:
+        {
+            UpdateArmorVisual(UpdatedSlot);
+
+            return true;
+        }
+
+        default:
+            return false;
+    }
+}
+
+void UMHEquipmentComponent::UpdateArmorVisual(EMHEquipmentSlot UpdatedSlot)
+{
+    // Find the equipment visual component
+    const TObjectPtr<UStaticMeshComponent>* FoundVisual =
+        EquipmentVisualSlots.Find(UpdatedSlot);
+
+    if (!FoundVisual || !IsValid(FoundVisual->Get()))
+    {
+        return;
+    }
+
+    UStaticMeshComponent* EquipmentVisual = FoundVisual->Get();
+
+    // Check the equipped item
+    FGuid ItemUID;
+    if (!GetEquippedItemUID(UpdatedSlot, ItemUID) || !ItemUID.IsValid())
+    {
+        EquipmentVisual->SetStaticMesh(nullptr);
+        return;
+    }
+
+    // Find the inventory component
+    UMHInventoryComponent* Inventory = GetOrCreateInventoryComponent();
+    if (!IsValid(Inventory))
+    {
+        return;
+    }
+
+    // Find the item definition
+    const FMHItemInstance Item = Inventory->GetItemByUID(ItemUID);
+    const UMHItemDefinition* ItemDefinition = Item.ItemDefinition.Get();
+
+    if (!IsValid(ItemDefinition))
+    {
+        return;
+    }
+
+    // Get equipment visual information
+    UStaticMesh* EquipmentStaticMesh = nullptr;
+    FName RightSocketName = NAME_None;
+    FName LeftSocketName = NAME_None;
+
+    if (!ItemDefinition->GetEquipmentVisualInfo(
+        EquipmentStaticMesh,
+        RightSocketName,
+        LeftSocketName))
+    {
+        return;
+    }
+
+    // Apply the armor mesh
+    EquipmentVisual->SetStaticMesh(EquipmentStaticMesh);
+}
+
+EMHWeaponBehaviorType UMHEquipmentComponent::UpdateWeaponVisual()
+{
+    // Calculate weapon behavior state
+    const EMHWeaponBehaviorType WeaponBehaviorState =
+        GetCurrentWeaponBehaviorState(bEquipLeftWeapon);
+
+    // Weapon visual information
+    UStaticMesh* RightWeaponMesh = nullptr;
+    UStaticMesh* LeftWeaponMesh = nullptr;
+
+    FName RightSocketName = NAME_None;
+    FName LeftSocketName = NAME_None;
+
+    UMHWeaponData* RightWeaponData = nullptr;
+    UMHWeaponData* LeftWeaponData = nullptr;
+
+    FName UnusedSocketName = NAME_None;
+
+    // Resolve weapon information
+    switch (WeaponBehaviorState)
+    {
+        case EMHWeaponBehaviorType::Unarmed:
+        {
+            CurrentWeaponData = UnarmedWeaponData;
+            break;
+        }
+        case EMHWeaponBehaviorType::OneHandedMelee:
+        case EMHWeaponBehaviorType::DualMelee:
+        {
+            GetEquipmentInfoByUID(
+                EMHEquipmentSlot::RightWeapon,
+                RightWeaponMesh,
+                RightSocketName,
+                UnusedSocketName,
+                RightWeaponData
+            );
+
+            GetEquipmentInfoByUID(
+                EMHEquipmentSlot::LeftWeapon,
+                LeftWeaponMesh,
+                UnusedSocketName,
+                LeftSocketName,
+                LeftWeaponData
+            );
+
+            if (bEquipLeftWeapon)
+            {
+                CurrentWeaponData = LeftWeaponData;
+            }
+            else
+            {
+                CurrentWeaponData = RightWeaponData;
+            }
+
+            break;
+        }
+        case EMHWeaponBehaviorType::TwoHandedMelee:
+        {
+            GetEquipmentInfoByUID(
+                EMHEquipmentSlot::RightWeapon,
+                RightWeaponMesh,
+                RightSocketName,
+                LeftSocketName,
+                RightWeaponData
+            );
+
+            CurrentWeaponData = RightWeaponData;
+
+            break;
+        }
+
+        default:
+            break;
+    }
+
+    // Apply weapon visuals
+    ApplyWeaponVisual(
+        EMHEquipmentSlot::RightWeapon,
+        RightWeaponMesh,
+        RightSocketName
+    );
+
+    ApplyWeaponVisual(
+        EMHEquipmentSlot::LeftWeapon,
+        LeftWeaponMesh,
+        LeftSocketName
+    );
+
+    return WeaponBehaviorState;
+}
+
+void UMHEquipmentComponent::ApplyWeaponVisual(EMHEquipmentSlot EquipmentSlot, UStaticMesh* WeaponMesh, FName SocketName)
+{
+    const TObjectPtr<UStaticMeshComponent>* FoundVisual =
+        EquipmentVisualSlots.Find(EquipmentSlot);
+
+    if (!FoundVisual || !IsValid(FoundVisual->Get()))
+    {
+        return;
+    }
+
+    UStaticMeshComponent* WeaponVisual = FoundVisual->Get();
+
+    USceneComponent* AttachParent = WeaponVisual->GetAttachParent();
+
+    if (IsValid(AttachParent))
+    {
+        WeaponVisual->AttachToComponent(
+            AttachParent,
+            FAttachmentTransformRules(
+                EAttachmentRule::KeepRelative,
+                true
+            ),
+            SocketName
+        );
+    }
+
+    WeaponVisual->SetStaticMesh(WeaponMesh);
+}
+
 EMHWeaponBehaviorType UMHEquipmentComponent::GetCurrentWeaponBehaviorState(bool& bOutEquipLeftWeapon)
 {
     bOutEquipLeftWeapon = false;
@@ -210,6 +493,25 @@ EMHWeaponBehaviorType UMHEquipmentComponent::GetCurrentWeaponBehaviorState(bool&
     return EMHWeaponBehaviorType::OneHandedMelee;
 }
 
+void UMHEquipmentComponent::InitializeEquipmentVisualSlots(const TMap<EMHEquipmentSlot, UStaticMeshComponent*>& VisualSlots)
+{
+    EquipmentVisualSlots.Reset();
+
+    for (const auto& Pair : VisualSlots)
+    {
+        if (Pair.Key == EMHEquipmentSlot::None)
+        {
+            continue;
+        }
+
+        if (!IsValid(Pair.Value))
+        {
+            continue;
+        }
+
+        EquipmentVisualSlots.Add(Pair.Key, Pair.Value);
+    }
+}
 
 void UMHEquipmentComponent::AddEquipmentItem(EMHEquipmentSlot Slot, FGuid ItemUID)
 {
@@ -223,19 +525,7 @@ bool UMHEquipmentComponent::RemoveEquipmentItem(EMHEquipmentSlot TargetSlot)
 
 UMHInventoryComponent* UMHEquipmentComponent::GetOrCreateInventoryComponent()
 {
-    if (IsValid(InventoryComponentRef.Get()))
-    {
-        return InventoryComponentRef.Get();
-    }
-
-    AActor* Owner = GetOwner();
-    if (!IsValid(Owner))
-    {
-        return nullptr;
-    }
-
-    InventoryComponentRef = Owner->FindComponentByClass<UMHInventoryComponent>();
-    return InventoryComponentRef.Get();
+    return MHComponentUtils::GetOrCacheComponent(GetOwner(), InventoryComponentRef);
 }
 
 void UMHEquipmentComponent::RefreshItem( EMHEquipmentSlot ChangedSlot, const FMHItemInstance& EquipmentItem)
@@ -246,7 +536,7 @@ void UMHEquipmentComponent::RefreshItem( EMHEquipmentSlot ChangedSlot, const FMH
         return;
     }
 
-    UMHPlayerStatComponent* PlayerStats = Owner->FindComponentByClass<UMHPlayerStatComponent>();
+    UMHPlayerStatComponent* PlayerStats = MHComponentUtils::GetOrCacheComponent(Owner, PlayerStatComponentRef);
     if (IsValid(PlayerStats))
     {
         PlayerStats->UpdateEquipmentModifiers(ChangedSlot, EquipmentItem);
@@ -687,8 +977,115 @@ bool UMHEquipmentComponent::CanEquipWeaponsToInventory(FGuid IgnoreItemUID, EMHE
     return true;
 }
 
+void UMHEquipmentComponent::C2S_UnequipItem_Implementation(EMHEquipmentSlot TargetSlot, FGuid TargetItemUID)
+{
+    // Validate owner
+    const APawn* OwnerPawn = Cast<APawn>(GetOwner());
 
+    if (!IsValid(OwnerPawn))
+    {
+        return;
+    }
 
+    // Try to unequip the item
+    EMHEquipmentSlot UnequipSlot = EMHEquipmentSlot::None;
+    FGuid UnequipItemUID;
+
+    if (!TryUnequipItem(
+        TargetSlot,
+        TargetItemUID,
+        UnequipSlot,
+        UnequipItemUID))
+    {
+        return;
+    }
+
+    // Update equipment visuals
+    HandleUpdateEquipmentVisual(UnequipSlot);
+
+    // Notify the owning client
+    if (!OwnerPawn->IsLocallyControlled())
+    {
+        S2C_UnequipItem(UnequipSlot, UnequipItemUID);
+    }
+}
+
+void UMHEquipmentComponent::C2S_EquipmentItem_Implementation(EMHEquipmentSlot TargetSlot, EMHStorageType StorageType, EMHEquipmentSlot EquippedSlotType, FGuid TargetItemUID)
+{
+    // Validate owner
+    const APawn* OwnerPawn = Cast<APawn>(GetOwner());
+
+    if (!IsValid(OwnerPawn))
+    {
+        return;
+    }
+
+    // Equipment operation results
+    EMHEquipmentSlot EquippedSlot = EMHEquipmentSlot::None;
+    EMHStorageType ItemStorageType = StorageType;
+    EMHEquipmentSlot ItemEquippedSlotType = EMHEquipmentSlot::None;
+    FGuid EquippedItemUID;
+
+    // Try to equip the item
+    if (!TryEquipItem(
+        TargetSlot,
+        StorageType,
+        EquippedSlotType,
+        TargetItemUID,
+        EquippedSlot,
+        ItemStorageType,
+        ItemEquippedSlotType,
+        EquippedItemUID))
+    {
+        return;
+    }
+
+    // Update equipment visuals
+    HandleUpdateEquipmentVisual(EquippedSlot);
+
+    // Notify the owning client
+    if (!OwnerPawn->IsLocallyControlled())
+    {
+        S2C_EquipmentItem(
+            EquippedSlot,
+            ItemStorageType,
+            ItemEquippedSlotType,
+            EquippedItemUID
+        );
+    }
+}
+
+void UMHEquipmentComponent::S2C_UnequipItem_Implementation(EMHEquipmentSlot TargetSlot, FGuid TargetItemUID)
+{
+    EMHEquipmentSlot UnequipSlot = EMHEquipmentSlot::None;
+    FGuid UnequipItemUID;
+
+    TryUnequipItem( 
+        TargetSlot,
+        TargetItemUID,
+        UnequipSlot,
+        UnequipItemUID
+    );
+}
+
+void UMHEquipmentComponent::S2C_EquipmentItem_Implementation(EMHEquipmentSlot TargetSlot, EMHStorageType StorageType, EMHEquipmentSlot EquippedSlotType, FGuid EquippedItemUID)
+{
+    EMHEquipmentSlot EquippedSlot = EMHEquipmentSlot::None;
+    EMHStorageType ItemStorageType = StorageType;
+    EMHEquipmentSlot ItemEquippedSlotType = EMHEquipmentSlot::None;
+    FGuid ItemUID;
+
+    TryEquipItem(
+        TargetSlot,
+        StorageType,
+        EquippedSlotType,
+        EquippedItemUID,
+        EquippedSlot,
+        ItemStorageType,
+        ItemEquippedSlotType,
+        ItemUID
+    );
+}
 
 
 void UMHEquipmentComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

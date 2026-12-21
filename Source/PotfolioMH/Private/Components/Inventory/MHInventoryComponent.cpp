@@ -1,4 +1,6 @@
 #include "Components/Inventory/MHInventoryComponent.h"
+#include "Components/Equipment/MHEquipmentComponent.h"
+#include "Utils/MHComponentUtils.h"
 #include "Data/Item/MHItemDefinition.h"
 #include "GameFramework/Pawn.h"
 
@@ -421,6 +423,15 @@ bool UMHInventoryComponent::TryMoveInventoryItem(FGuid ItemUID, FIntPoint StartP
     return bMoved;
 }
 
+void UMHInventoryComponent::S2C_UpdateInventoryItem_Implementation(FGuid ItemUID, FIntPoint ItemStartPoint, EMHStorageType StorageType, EMHEquipmentSlot EquippedSlotType)
+{
+    UpdateInventoryItem(
+        ItemUID,
+        ItemStartPoint,
+        StorageType,
+        EquippedSlotType
+    );
+}
 
 bool UMHInventoryComponent::CanOccupyInventoryCells(FGuid ItemUID, FIntPoint StartPoint, FIntPoint ItemSize, FGuid IgnoreItemUID) const
 {
@@ -465,4 +476,100 @@ bool UMHInventoryComponent::CanOccupyInventoryCells(FGuid ItemUID, FIntPoint Sta
     }
 
     return true;
+}
+UMHEquipmentComponent* UMHInventoryComponent::GetOrCreateEquipmentComponent()
+{
+    return MHComponentUtils::GetOrCacheComponent(GetOwner(), EquipmentComponentRef);
+}
+
+bool UMHInventoryComponent::UpdateInventoryItem(FGuid ItemUID, FIntPoint StartPoint, EMHStorageType StorageType, EMHEquipmentSlot EquippedSlotType)
+{
+    if (!ItemUID.IsValid())
+    {
+        return false;
+    }
+
+    switch (StorageType)
+    {
+        case EMHStorageType::Inventory:
+        {
+            if (!InventoryItems.Contains(ItemUID))
+            {
+                return false;
+            }
+
+            return TryMoveInventoryItem(ItemUID, StartPoint);
+        }
+
+        case EMHStorageType::Equipment:
+        {
+            UMHEquipmentComponent* EquipmentComponent =
+                GetOrCreateEquipmentComponent();
+
+            if (!IsValid(EquipmentComponent))
+            {
+                return false;
+            }
+
+            EMHEquipmentSlot UnequipSlot = EMHEquipmentSlot::None;
+            FGuid UnequipItemUID;
+
+            if (!EquipmentComponent->TryUnequipItem(
+                EquippedSlotType,
+                ItemUID,
+                UnequipSlot,
+                UnequipItemUID))
+            {
+                return false;
+            }
+
+            if (!EquipmentComponent->HandleUpdateEquipmentVisual(UnequipSlot))
+            {
+                UE_LOG(LogTemp, Warning,
+                    TEXT("Failed to update equipment visual after unequipping item %s."),
+                    *UnequipItemUID.ToString());
+            }
+
+            return true;
+        }
+
+        default:
+        {
+            return false;
+        }
+    }
+}
+
+void UMHInventoryComponent::C2S_UpdateInventoryItem_Implementation(FGuid ItemUID, FIntPoint TargetStartPoint, EMHStorageType StorageType, EMHEquipmentSlot EquippedSlotType)
+{
+    const APawn* OwnerPawn = Cast<APawn>(GetOwner());
+    if (!IsValid(OwnerPawn))
+    {
+        return;
+    }
+
+    const bool bSucceeded = UpdateInventoryItem(
+        ItemUID,
+        TargetStartPoint,
+        StorageType,
+        EquippedSlotType
+    );
+
+    if (!bSucceeded)
+    {
+        RefreshInventory();
+        return;
+    }
+
+    if (OwnerPawn->IsLocallyControlled())
+    {
+        return;
+    }
+
+    S2C_UpdateInventoryItem(
+        ItemUID,
+        TargetStartPoint,
+        StorageType,
+        EquippedSlotType
+    );
 }

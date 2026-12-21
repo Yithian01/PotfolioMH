@@ -2,7 +2,11 @@
 
 #include "Components/ActorComponent.h"
 #include "Data/Item/MHItemInstance.h"
+#include "Data/Item/MHEquipmentSlot.h"
+#include "Data/Item/MHStorageType.h"
 #include "MHInventoryComponent.generated.h"
+
+class UMHEquipmentComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FMHInventoryUpdated);
 
@@ -11,16 +15,20 @@ class POTFOLIOMH_API UMHInventoryComponent : public UActorComponent
 {
     GENERATED_BODY()
 
+    // Component references
+private:
+    UPROPERTY(Transient)
+    TObjectPtr<UMHEquipmentComponent> EquipmentComponentRef = nullptr;
+
     // Inventory UI notifications
 public:
     UPROPERTY(BlueprintAssignable, Category = "Inventory|UI")
     FMHInventoryUpdated OnInventoryUpdate;
-    // Inventory UI refresh
 
+    // Inventory UI refresh
 public:
     UFUNCTION(BlueprintCallable, Category = "Inventory|UI")
     void RefreshInventory();
-
 
     // Inventory grid settings
 protected:
@@ -42,8 +50,6 @@ protected:
 
     UPROPERTY(BlueprintReadWrite, Category = "Inventory|Placement", meta = (BlueprintProtected = "true"))
     TMap<int32, FGuid> InventoryIndexByUID;
-
-
 
     // Item queries
 public:
@@ -104,6 +110,53 @@ protected:
 
     UFUNCTION(BlueprintCallable, Category = "Inventory|Internal", meta = (BlueprintProtected = "true"))
     bool TryMoveInventoryItem(FGuid ItemUID, FIntPoint StartPoint);
+
+    UFUNCTION(BlueprintPure, Category = "Inventory|Internal", meta = (BlueprintProtected = "true"))
+    UMHEquipmentComponent* GetOrCreateEquipmentComponent();
+
+    UFUNCTION(BlueprintCallable, Category = "Inventory|Internal", meta = (BlueprintProtected = "true"))
+    bool UpdateInventoryItem(
+        FGuid ItemUID,
+        FIntPoint StartPoint,
+        EMHStorageType StorageType,
+        EMHEquipmentSlot EquippedSlotType
+    );
+
+    // Server inventory RPC
+public:
+    UFUNCTION(Server, Reliable, BlueprintCallable, Category = "Inventory|Network|Server")
+    void C2S_UpdateInventoryItem(
+        FGuid ItemUID,
+        FIntPoint TargetStartPoint,
+        EMHStorageType StorageType,
+        EMHEquipmentSlot EquippedSlotType
+    );
+
+    virtual void C2S_UpdateInventoryItem_Implementation(
+        FGuid ItemUID,
+        FIntPoint TargetStartPoint,
+        EMHStorageType StorageType,
+        EMHEquipmentSlot EquippedSlotType
+    );
+
+
+    // Client inventory RPC
+protected:
+    UFUNCTION(Client, Reliable, BlueprintCallable, Category = "Inventory|Network|Client", meta = (BlueprintProtected = "true"))
+    void S2C_UpdateInventoryItem(
+        FGuid ItemUID,
+        FIntPoint ItemStartPoint,
+        EMHStorageType StorageType,
+        EMHEquipmentSlot EquippedSlotType
+    );
+
+    virtual void S2C_UpdateInventoryItem_Implementation(
+        FGuid ItemUID,
+        FIntPoint ItemStartPoint,
+        EMHStorageType StorageType,
+        EMHEquipmentSlot EquippedSlotType
+    );
+
 
     // Internal cell validation
 private:

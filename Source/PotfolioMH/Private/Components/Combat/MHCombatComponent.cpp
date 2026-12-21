@@ -1,6 +1,7 @@
 #include "Components/Combat/MHCombatComponent.h"
 #include "Components/Equipment/MHEquipmentComponent.h"
 #include "Components/Stats/MHPlayerStatComponent.h"
+#include "Utils/MHComponentUtils.h"
 #include "Data/Combat/MHWeaponBehaviorType.h"
 #include "Data/Combat/MHMeleeBehaviorType.h"
 #include "Animation/AnimMontage.h"
@@ -551,40 +552,12 @@ ACharacter* UMHCombatComponent::GetOrCreatePlayer()
 
 UMHEquipmentComponent* UMHCombatComponent::GetOrCreateEquipmentComponent()
 {
-    if (IsValid(EquipmentComponentRef.Get()))
-    {
-        return EquipmentComponentRef.Get();
-    }
-
-    AActor* Owner = GetOwner();
-    if (!IsValid(Owner))
-    {
-        return nullptr;
-    }
-
-    EquipmentComponentRef =
-        Owner->FindComponentByClass<UMHEquipmentComponent>();
-
-    return EquipmentComponentRef.Get();
+    return MHComponentUtils::GetOrCacheComponent(GetOwner(), EquipmentComponentRef);
 }
 
 UMHPlayerStatComponent* UMHCombatComponent::GetOrCreateStatComponent()
 {
-    if (IsValid(StatComponentRef.Get()))
-    {
-        return StatComponentRef.Get();
-    }
-
-    AActor* Owner = GetOwner();
-    if (!IsValid(Owner))
-    {
-        return nullptr;
-    }
-
-    StatComponentRef =
-        Owner->FindComponentByClass<UMHPlayerStatComponent>();
-
-    return StatComponentRef.Get();
+    return MHComponentUtils::GetOrCacheComponent(GetOwner(), StatComponentRef);
 }
 
 void UMHCombatComponent::GetDodgeMontageAndSection(double Direction, bool& bSucceeded, UAnimMontage*& WeaponMontage, FName& SectionName)

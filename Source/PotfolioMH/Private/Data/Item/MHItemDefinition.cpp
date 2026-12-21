@@ -30,3 +30,12 @@ bool UMHItemDefinition::UsesBothHands_Implementation() const
 {
     return false;
 }
+
+bool UMHItemDefinition::GetEquipmentVisualInfo_Implementation(UStaticMesh*& EquipmentStaticMesh, FName& RightSocketName, FName& LeftSocketName) const
+{
+    EquipmentStaticMesh = nullptr;
+    RightSocketName = NAME_None;
+    LeftSocketName = NAME_None;
+
+    return false;
+}
