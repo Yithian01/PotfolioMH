@@ -48,6 +48,11 @@ public:
         return CurrentWeaponBehaviorState;
     }
 
+    UMHWeaponData* GetCurrentWeaponData() const
+    {
+        return CurrentWeaponData.Get();
+    }
+
     bool IsLeftWeaponEquipped() const
     {
         return bEquipLeftWeapon;

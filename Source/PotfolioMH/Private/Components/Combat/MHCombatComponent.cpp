@@ -6,12 +6,34 @@
 #include "Animation/AnimMontage.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/Actor.h"
+#include "Data/Combat/MHCombatActionRule.h"
+#include "Engine/DataTable.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
+#include "Animation/AnimInstance.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Data/Combat/Weapon/MHMeleeWeaponData.h"
+
 
 #include "Net/UnrealNetwork.h"
 
 UMHCombatComponent::UMHCombatComponent()
 {
     SetIsReplicatedByDefault(true);
+}
+
+void UMHCombatComponent::InitializeCombat(UMHEquipmentComponent* EquipmentComponent, UMHPlayerStatComponent* StatComponent)
+{
+    EquipmentComponentRef = EquipmentComponent;
+    StatComponentRef = StatComponent;
+
+    AActor* Owner = GetOwner();
+    if (!IsValid(Owner) || !Owner->HasAuthority())
+    {
+        return;
+    }
+
+    RefreshComboSettings();
 }
 
 void UMHCombatComponent::SetIdleState()
@@ -24,6 +46,486 @@ void UMHCombatComponent::SetIdleState()
     }
 
     CombatState = EMHCombatState::Idle;
+}
+
+void UMHCombatComponent::EndCombatAttack()
+{
+    AActor* Owner = GetOwner();
+    if (!IsValid(Owner) || !Owner->HasAuthority())
+    {
+        return;
+    }
+
+    FinishAction();
+
+    CurrentComboCount = 0;
+    PlayingComboCount = 0;
+
+    if (ComboTimerHandle.IsValid())
+    {
+        if (UWorld* World = GetWorld())
+        {
+            World->GetTimerManager().ClearTimer(ComboTimerHandle);
+        }
+    }
+}
+
+void UMHCombatComponent::HandleComboTimeout()
+{
+    AActor* Owner = GetOwner();
+    if (!IsValid(Owner) || !Owner->HasAuthority())
+    {
+        return;
+    }
+
+    if (PlayingComboCount != MaxComboCount)
+    {
+        EndCombatAttack();
+        return;
+    }
+
+    ACharacter* Player = GetOrCreatePlayer();
+    if (!IsValid(Player))
+    {
+        EndCombatAttack();
+        return;
+    }
+
+    USkeletalMeshComponent* Mesh = Player->GetMesh();
+    if (!IsValid(Mesh))
+    {
+        EndCombatAttack();
+        return;
+    }
+
+    UAnimInstance* AnimInstance = Mesh->GetAnimInstance();
+    if (!IsValid(AnimInstance))
+    {
+        EndCombatAttack();
+        return;
+    }
+
+    UAnimMontage* ComboAttackMontage = nullptr;
+    FName SectionName = NAME_None;
+
+    GetComboAttackMontageAndSection(
+        PlayingComboCount,
+        ComboAttackMontage,
+        SectionName
+    );
+
+    if (IsValid(ComboAttackMontage) &&
+        AnimInstance->Montage_IsActive(ComboAttackMontage))
+    {
+        return;
+    }
+
+    EndCombatAttack();
+}
+
+void UMHCombatComponent::CheckCombo()
+{
+    AActor* Owner = GetOwner();
+    if (!IsValid(Owner) || !Owner->HasAuthority())
+    {
+        return;
+    }
+
+    if (CombatState != EMHCombatState::Attacking)
+    {
+        return;
+    }
+
+    if (CurrentComboCount == PlayingComboCount)
+    {
+        return;
+    }
+
+    UWorld* World = GetWorld();
+    if (!World || ComboResetTime <= 0.0)
+    {
+        EndCombatAttack();
+        return;
+    }
+
+    UAnimMontage* ComboAttackMontage = nullptr;
+    FName SectionName = NAME_None;
+
+    GetComboAttackMontageAndSection(
+        CurrentComboCount,
+        ComboAttackMontage,
+        SectionName
+    );
+
+    if (!IsValid(ComboAttackMontage) || SectionName.IsNone())
+    {
+        EndCombatAttack();
+        return;
+    }
+
+    PlayingComboCount = CurrentComboCount;
+
+    S2M_PlayComboAttackMontage(ComboAttackMontage, SectionName);
+
+    World->GetTimerManager().SetTimer(
+        ComboTimerHandle,
+        this,
+        &UMHCombatComponent::HandleComboTimeout,
+        static_cast<float>(ComboResetTime),
+        true
+    );
+}
+
+void UMHCombatComponent::StartComboAttack()
+{
+    AActor* Owner = GetOwner();
+    if (!IsValid(Owner) || !Owner->HasAuthority())
+    {
+        return;
+    }
+
+    if (!bCanComboAttack || MaxComboCount <= 0)
+    {
+        return;
+    }
+
+    if (CombatState == EMHCombatState::Idle)
+    {
+        CurrentComboCount = 1;
+        PlayingComboCount = 0;
+
+        CombatState = EMHCombatState::Attacking;
+
+        CheckCombo();
+        return;
+    }
+
+    if (CombatState != EMHCombatState::Attacking)
+    {
+        return;
+    }
+
+    if (CurrentComboCount != PlayingComboCount)
+    {
+        return;
+    }
+
+    if (CurrentComboCount >= MaxComboCount)
+    {
+        return;
+    }
+
+    ++CurrentComboCount;
+}
+
+void UMHCombatComponent::StartDodge(double DodgeDirection)
+{
+    AActor* Owner = GetOwner();
+    if (!IsValid(Owner) || !Owner->HasAuthority())
+    {
+        return;
+    }
+
+    if (!FMath::IsFinite(DodgeDirection))
+    {
+        return;
+    }
+
+    if (!CanPerformAction(EMHPlayerActionType::Dodge))
+    {
+        return;
+    }
+
+    UMHPlayerStatComponent* StatComponent = GetOrCreateStatComponent();
+
+    if (!IsValid(StatComponent))
+    {
+        return;
+    }
+
+    if (!StatComponent->HasStaminaAbove(DodgeStaminaCost))
+    {
+        return;
+    }
+
+    bool bSucceeded = false;
+    UAnimMontage* DodgeMontage = nullptr;
+    FName SectionName = NAME_None;
+
+    GetDodgeMontageAndSection(
+        DodgeDirection,
+        bSucceeded,
+        DodgeMontage,
+        SectionName
+    );
+
+    if (!bSucceeded || !IsValid(DodgeMontage) || !DodgeMontage->IsValidSectionName(SectionName))
+    {
+        return;
+    }
+
+    if (CombatState == EMHCombatState::Attacking)
+    {
+        EndCombatAttack();
+    }
+
+    CombatState = EMHCombatState::Dodging;
+
+    StatComponent->SpendStamina(DodgeStaminaCost);
+
+    S2M_PlayDodgeMontage(DodgeMontage, SectionName);
+}
+
+
+
+void UMHCombatComponent::S2M_PlayComboAttackMontage_Implementation(UAnimMontage* AttackMontage, FName SectionName)
+{
+    if (!IsValid(AttackMontage) || !AttackMontage->IsValidSectionName(SectionName))
+    {
+        return;
+    }
+
+    ACharacter* Player = GetOrCreatePlayer();
+    if (!IsValid(Player))
+    {
+        return;
+    }
+
+    USkeletalMeshComponent* Mesh = Player->GetMesh();
+    if (!IsValid(Mesh))
+    {
+        return;
+    }
+
+    UAnimInstance* AnimInstance = Mesh->GetAnimInstance();
+    if (!IsValid(AnimInstance))
+    {
+        return;
+    }
+
+    const float PlayLength = AnimInstance->Montage_Play(AttackMontage);
+
+    if (PlayLength <= 0.0f)
+    {
+        return;
+    }
+
+    AnimInstance->Montage_JumpToSection(SectionName, AttackMontage);
+
+    if (!Player->HasAuthority())
+    {
+        return;
+    }
+
+    FOnMontageEnded EndDelegate;
+
+    EndDelegate.BindUObject(
+        this,
+        &UMHCombatComponent::HandleComboAttackMontageEnded
+    );
+
+    AnimInstance->Montage_SetEndDelegate(
+        EndDelegate,
+        AttackMontage
+    );
+}
+
+void UMHCombatComponent::C2S_HandleStartDodge_Implementation(double DodgeDirection)
+{
+    StartDodge(DodgeDirection);
+}
+
+void UMHCombatComponent::S2M_PlayDodgeMontage_Implementation(UAnimMontage* DodgeMontage, FName SectionName)
+{
+    if (!IsValid(DodgeMontage) ||
+        !DodgeMontage->IsValidSectionName(SectionName))
+    {
+        return;
+    }
+
+    ACharacter* Player = GetOrCreatePlayer();
+    if (!IsValid(Player))
+    {
+        return;
+    }
+
+    USkeletalMeshComponent* Mesh = Player->GetMesh();
+    if (!IsValid(Mesh))
+    {
+        return;
+    }
+
+    UAnimInstance* AnimInstance = Mesh->GetAnimInstance();
+    if (!IsValid(AnimInstance))
+    {
+        return;
+    }
+
+    const float PlayLength = AnimInstance->Montage_Play(DodgeMontage);
+
+    if (PlayLength <= 0.0f)
+    {
+        return;
+    }
+
+    AnimInstance->Montage_JumpToSection(SectionName, DodgeMontage);
+}
+
+void UMHCombatComponent::HandleComboAttackMontageEnded(UAnimMontage* Montage, bool bInterrupted)
+{
+    AActor* Owner = GetOwner();
+    if (!IsValid(Owner) || !Owner->HasAuthority())
+    {
+        return;
+    }
+
+    if (bInterrupted)
+    {
+        return;
+    }
+
+    if (CombatState != EMHCombatState::Attacking)
+    {
+        return;
+    }
+
+    EndCombatAttack();
+}
+
+bool UMHCombatComponent::CanPerformAction(EMHPlayerActionType ActionType) const
+{
+    if (!IsValid(CombatActionRuleTable.Get()))
+    {
+        return false;
+    }
+
+    const FName RowName = MakeCombatActionRuleRowName(CombatState, ActionType);
+
+    if (RowName.IsNone())
+    {
+        return false;
+    }
+
+    const FMHCombatActionRule* Rule =
+        CombatActionRuleTable->FindRow<FMHCombatActionRule>(
+            RowName,
+            TEXT("CanPerformAction"),
+            false
+        );
+
+    if (!Rule)
+    {
+        return false;
+    }
+
+    return Rule->bCanPerform;
+}
+
+void UMHCombatComponent::HitReaction()
+{
+    AActor* Owner = GetOwner();
+    if (!IsValid(Owner) || !Owner->HasAuthority())
+    {
+        return;
+    }
+
+    EndCombatAttack();
+
+    CombatState = EMHCombatState::HitReact;
+}
+
+void UMHCombatComponent::BeginAttackInput()
+{
+    AActor* Owner = GetOwner();
+    if (!IsValid(Owner) || !Owner->HasAuthority())
+    {
+        return;
+    }
+
+    if (!CanPerformAction(EMHPlayerActionType::Attack))
+    {
+        return;
+    }
+
+    StartComboAttack();
+}
+
+FName UMHCombatComponent::MakeCombatActionRuleRowName(EMHCombatState State, EMHPlayerActionType ActionType)
+{
+    const UEnum* StateEnum = StaticEnum<EMHCombatState>();
+    const UEnum* ActionEnum = StaticEnum<EMHPlayerActionType>();
+
+    if (!StateEnum || !ActionEnum)
+    {
+        return NAME_None;
+    }
+
+    const FString StateName = StateEnum->GetNameStringByValue(static_cast<int64>(State));
+
+    const FString ActionName = ActionEnum->GetNameStringByValue(static_cast<int64>(ActionType));
+
+    if (StateName.IsEmpty() || ActionName.IsEmpty())
+    {
+        return NAME_None;
+    }
+
+    return FName(*FString::Printf(
+        TEXT("%s_%s"),
+        *StateName,
+        *ActionName
+    ));
+}
+
+void UMHCombatComponent::RefreshComboSettings()
+{
+    bCanComboAttack = false;
+    MaxComboCount = -1;
+    ComboResetTime = 0.0;
+
+    UMHEquipmentComponent* Equipment = GetOrCreateEquipmentComponent();
+
+    if (!IsValid(Equipment))
+    {
+        return;
+    }
+
+    const UMHWeaponData* WeaponData = Equipment->GetCurrentWeaponData();
+
+    if (!IsValid(WeaponData))
+    {
+        return;
+    }
+
+    const UMHMeleeWeaponData* MeleeWeaponData =
+        Cast<UMHMeleeWeaponData>(WeaponData);
+
+    if (!IsValid(MeleeWeaponData))
+    {
+        return;
+    }
+
+    if (MeleeWeaponData->MaxComboCount <= 0 || MeleeWeaponData->ComboResetTime <= 0.0)
+    {
+        return;
+    }
+
+    bCanComboAttack = true;
+    MaxComboCount = MeleeWeaponData->MaxComboCount;
+    ComboResetTime = MeleeWeaponData->ComboResetTime;
+}
+
+
+void UMHCombatComponent::EndDodge()
+{
+    if (CombatState == EMHCombatState::Dodging)
+    {
+        SetIdleState();
+    }
+}
+
+void UMHCombatComponent::FinishAction()
+{
+    SetIdleState();
 }
 
 
