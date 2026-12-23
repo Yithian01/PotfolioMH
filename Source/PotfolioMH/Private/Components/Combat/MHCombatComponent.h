@@ -8,6 +8,7 @@
 
 class UMHEquipmentComponent;
 class UMHPlayerStatComponent;
+class UMHMeleeWeaponData;
 class UAnimMontage;
 class ACharacter;
 class UDataTable;
@@ -66,6 +67,15 @@ protected:
 
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Dodge|Settings", meta = (ClampMin = "0.0"))
     double DodgeStaminaCost = 30.0;
+
+    // Weapon data queries
+private:
+    const UMHMeleeWeaponData* GetCurrentMeleeWeaponData();
+
+    // Melee attack range
+public:
+    UFUNCTION(BlueprintPure, Category = "Combat|Attack|Range")
+    bool GetMeleeAttackRange(double& OutAttackRadius, double& OutAttackDistance);
 
     // Combo settings
 private:

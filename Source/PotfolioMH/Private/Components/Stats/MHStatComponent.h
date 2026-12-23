@@ -11,6 +11,21 @@ class POTFOLIOMH_API UMHStatComponent : public UActorComponent
 {
     GENERATED_BODY()
 
+    // Delegate types
+public:
+    DECLARE_MULTICAST_DELEGATE_TwoParams(FHealthChanged, double, double);
+
+    // Delegate accessors
+public:
+    FHealthChanged& OnHealthChangedNative()
+    {
+        return HealthChanged;
+    }
+
+    // Delegate instances
+private:
+    FHealthChanged HealthChanged;
+
     // Constants
 public:
     static constexpr double DefaultPhysicalAttack = 100.0;
@@ -118,6 +133,10 @@ private:
 
     UFUNCTION(BlueprintSetter)
     void SetMaxHp(double Value);
+
+    // Health notifications
+protected:
+    void NotifyHealthChanged();
 
     // Blueprint events
 protected:

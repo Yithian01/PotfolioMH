@@ -48,7 +48,7 @@ bool UMHStatComponent::ApplyDamageToHealth(double AppliedDamage)
     if (CurrentHp > 0.0 && FMath::IsFinite(AppliedDamage) && AppliedDamage > 0.0)
     {
         CurrentHp = FMath::Max(0.0, CurrentHp - AppliedDamage);
-        OnHealthChanged(CurrentHp, MaxHp);
+        NotifyHealthChanged();
     }
     return CurrentHp <= 0.0;
 }
@@ -95,7 +95,8 @@ void UMHStatComponent::SetHealthLimits(double NewMaxHp, bool bFill)
     {
         MaxHp = Limit;
         CurrentHp = Health;
-        OnHealthChanged(CurrentHp, MaxHp);
+
+        NotifyHealthChanged();
     }
 }
 
@@ -134,7 +135,8 @@ void UMHStatComponent::SetCurrentHp(double Value)
         if (CurrentHp != Health)
         {
             CurrentHp = Health;
-            OnHealthChanged(CurrentHp, MaxHp);
+
+            NotifyHealthChanged();
         }
     }
 }
@@ -142,6 +144,13 @@ void UMHStatComponent::SetCurrentHp(double Value)
 void UMHStatComponent::SetMaxHp(double Value)
 {
     SetHealthLimits(Value, false);
+}
+
+void UMHStatComponent::NotifyHealthChanged()
+{
+    HealthChanged.Broadcast(CurrentHp, MaxHp);
+
+    OnHealthChanged(CurrentHp, MaxHp);
 }
 
 void UMHStatComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -157,10 +166,10 @@ void UMHStatComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 
 void UMHStatComponent::OnRep_HealthCurrent()
 {
-    OnHealthChanged(CurrentHp, MaxHp);
+    NotifyHealthChanged();
 }
 
 void UMHStatComponent::OnRep_HealthMaximum()
 {
-    OnHealthChanged(CurrentHp, MaxHp);
+    NotifyHealthChanged();
 }

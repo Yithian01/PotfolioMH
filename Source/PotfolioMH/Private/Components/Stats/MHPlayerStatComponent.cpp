@@ -221,8 +221,19 @@ void UMHPlayerStatComponent::SetMaxStamina(double Value)
 
 void UMHPlayerStatComponent::SpendStamina(double Amount)
 {
-    if (Amount > 0.0 && FMath::IsFinite(Amount))
-        SetCurrentStamina(Stamina.Current - Amount);
+    if (!FMath::IsFinite(Amount) || Amount <= 0.0)
+    {
+        return;
+    }
+
+    const double PreviousStamina = Stamina.Current;
+    SetCurrentStamina(PreviousStamina - Amount);
+
+    // Sprint drain and recovery share the same timer.
+    if (!bSprintDraining && Stamina.Current < PreviousStamina)
+    {
+        StartStaminaRecovery();
+    }
 }
 
 void UMHPlayerStatComponent::RestoreStamina(double Amount)

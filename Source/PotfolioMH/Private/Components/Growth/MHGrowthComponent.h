@@ -13,7 +13,27 @@ class POTFOLIOMH_API UMHGrowthComponent : public UActorComponent
 
     // Delegate types
 public:
-    DECLARE_EVENT(UMHGrowthComponent, FExperienceChanged);
+    DECLARE_MULTICAST_DELEGATE(FExperienceChanged);
+
+    DECLARE_MULTICAST_DELEGATE_TwoParams(FPlayerLevelChanged, int32, int32);
+
+    // Delegatess
+public:
+    FExperienceChanged& OnExperienceChanged()
+    {
+        return ExperienceChanged;
+    }
+
+    FPlayerLevelChanged& OnPlayerLevelChanged()
+    {
+        return PlayerLevelChanged;
+    }
+
+    // Delegate instances
+private:
+    FExperienceChanged ExperienceChanged;
+
+    FPlayerLevelChanged PlayerLevelChanged;
 
     // Settings
 protected:
@@ -33,6 +53,9 @@ protected:
 
     // Runtime state
 private:
+    UPROPERTY(ReplicatedUsing = OnRep_PlayerLevel)
+    int32 PlayerLevel = 1;
+
     UPROPERTY(ReplicatedUsing = OnRep_EarnedExperience)
     int32 EarnedExperience = 0;
 
@@ -50,10 +73,22 @@ protected:
 public:
     void GetExperienceProgress(int32& Level, int64& Current, int64& Required, bool& bMax) const;
 
-    UFUNCTION(BlueprintPure, Category = "Growth|Experience")
-    int32 GetTotalExperience() const { return EarnedExperience; }
+    UFUNCTION(BlueprintPure, Category = "Growth|Level")
+    int32 GetPlayerLevel() const
+    {
+        return PlayerLevel; 
+    }
 
-    const FMHPrimaryAttributeValues& GetInvestments() const { return AllocatedAttributes; }
+    UFUNCTION(BlueprintPure, Category = "Growth|Experience")
+    int32 GetTotalExperience() const
+    {
+        return EarnedExperience; 
+    }
+
+    const FMHPrimaryAttributeValues& GetInvestments() const 
+    {
+        return AllocatedAttributes; 
+    }
 
     UFUNCTION(BlueprintPure, Category = "Growth|Attributes")
     int32 GetUnspentAttributePoints() const;
@@ -73,13 +108,6 @@ public:
     UFUNCTION(Server, Reliable, BlueprintCallable, Category = "Growth|Attributes")
     void RequestAllocateAttributePoint(EMHPrimaryAttribute Attribute);
 
-    // Delegates
-public:
-    FExperienceChanged& OnExperienceChanged() { return ExperienceChanged; }
-
-    // Delegates
-private:
-    FExperienceChanged ExperienceChanged;
 
     // Calculations
 protected:
@@ -94,6 +122,8 @@ protected:
 
     // Internal updates
 private:
+    void RefreshPlayerLevel();
+
     void ApplyAllocatedAttributes(const FMHPrimaryAttributeValues& NewValues);
 
     // Event handlers
@@ -101,17 +131,15 @@ private:
     UFUNCTION()
     void HandlePawnSet(APlayerState* State, APawn* NewPawn, APawn* OldPawn);
 
-    // Blueprint events
-protected:
-    UFUNCTION(BlueprintImplementableEvent, Category = "Growth|Experience")
-    void ReceiveExperienceChanged();
-
     // Replication
 public:
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
     // Replication callbacks
 private:
+    UFUNCTION()
+    void OnRep_PlayerLevel(int32 PreviousLevel);
+
     UFUNCTION()
     void OnRep_EarnedExperience();
 };

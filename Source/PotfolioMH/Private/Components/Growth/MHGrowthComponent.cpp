@@ -16,13 +16,25 @@ UMHGrowthComponent::UMHGrowthComponent()
 void UMHGrowthComponent::BeginPlay()
 {
     RebuildExperienceThresholds();
+
     Super::BeginPlay();
-    if (auto* State = Cast<APlayerState>(GetOwner()); State && State->HasAuthority())
+
+    APlayerState* State = Cast<APlayerState>(GetOwner());
+    if (!IsValid(State) || !State->HasAuthority())
     {
-        State->OnPawnSet.AddUniqueDynamic(this, &UMHGrowthComponent::HandlePawnSet);
-        HandlePawnSet(State, State->GetPawn(), nullptr);
+        return;
     }
+
+    RefreshPlayerLevel();
+
+    State->OnPawnSet.AddUniqueDynamic(
+        this,
+        &UMHGrowthComponent::HandlePawnSet
+    );
+
+    HandlePawnSet(State, State->GetPawn(), nullptr);
 }
+
 
 void UMHGrowthComponent::GetExperienceProgress(int32& Level, int64& Current, int64& Required, bool& bMax) const
 {
@@ -56,19 +68,33 @@ int32 UMHGrowthComponent::GetExperienceCeiling() const
 void UMHGrowthComponent::AwardExperience(int32 Amount)
 {
     if (Amount <= 0 || !GetOwner() || !GetOwner()->HasAuthority())
+    {
         return;
+    }
 
     if (ExperienceThresholds.IsEmpty())
+    {
         RebuildExperienceThresholds();
+    }
 
-    const int32 NewTotal = static_cast<int32>(FMath::Min<int64>(
-        static_cast<int64>(EarnedExperience) + Amount, GetExperienceCeiling()));
+    const int32 NewTotal = static_cast<int32>(
+        FMath::Min<int64>(
+            static_cast<int64>(EarnedExperience) + Amount,
+            GetExperienceCeiling()
+        )
+        );
+
     if (NewTotal == EarnedExperience)
+    {
         return;
+    }
 
     EarnedExperience = NewTotal;
+
+    RefreshPlayerLevel();
+
     ExperienceChanged.Broadcast();
-    ReceiveExperienceChanged();
+
     GetOwner()->ForceNetUpdate();
 }
 
@@ -148,6 +174,45 @@ void UMHGrowthComponent::RebuildExperienceThresholds()
     }
 }
 
+void UMHGrowthComponent::RefreshPlayerLevel()
+{
+    if (!IsValid(GetOwner()) || !GetOwner()->HasAuthority())
+    {
+        return;
+    }
+
+    if (ExperienceThresholds.IsEmpty())
+    {
+        return;
+    }
+
+    int32 NewLevel = 1;
+    int64 CurrentEXP = 0;
+    int64 RequiredEXP = 0;
+    bool bMaxLevel = false;
+
+    GetExperienceProgress(
+        NewLevel,
+        CurrentEXP,
+        RequiredEXP,
+        bMaxLevel
+    );
+
+    if (PlayerLevel == NewLevel)
+    {
+        return;
+    }
+
+    const int32 PreviousLevel = PlayerLevel;
+
+    PlayerLevel = NewLevel;
+
+    PlayerLevelChanged.Broadcast(
+        PreviousLevel,
+        PlayerLevel
+    );
+}
+
 void UMHGrowthComponent::ApplyAllocatedAttributes(const FMHPrimaryAttributeValues& NewValues)
 {
     const bool bVitalityChanged = NewValues.Vitality != AllocatedAttributes.Vitality;
@@ -178,8 +243,15 @@ void UMHGrowthComponent::HandlePawnSet(APlayerState* State, APawn* NewPawn, APaw
 void UMHGrowthComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+    DOREPLIFETIME(UMHGrowthComponent, PlayerLevel);
     DOREPLIFETIME_CONDITION(UMHGrowthComponent, EarnedExperience, COND_OwnerOnly);
     DOREPLIFETIME_CONDITION(UMHGrowthComponent, AllocatedAttributes, COND_OwnerOnly);
+}
+
+void UMHGrowthComponent::OnRep_PlayerLevel(int32 PreviousLevel)
+{
+    PlayerLevelChanged.Broadcast(PreviousLevel, PlayerLevel);
 }
 
 void UMHGrowthComponent::OnRep_EarnedExperience()
@@ -187,5 +259,4 @@ void UMHGrowthComponent::OnRep_EarnedExperience()
     if (ExperienceThresholds.IsEmpty())
         RebuildExperienceThresholds();
     ExperienceChanged.Broadcast();
-    ReceiveExperienceChanged();
 }

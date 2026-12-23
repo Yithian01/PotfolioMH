@@ -2,5 +2,5 @@
 
 void UMHMonsterStatComponent::RefreshMonsterHealth()
 {
-    OnHealthChanged(GetCurrentHp(), GetMaxHp());
+    NotifyHealthChanged();
 }

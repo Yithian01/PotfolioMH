@@ -45,8 +45,11 @@ public:
 
     // Melee attack range
 public:
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Melee|Combat")
-    double BaseAttackRange = 100.0;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Melee|Combat", meta = (ClampMin = "0.1", Units = "cm"))
+    double BaseAttackRadius = 50.0;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Melee|Combat", meta = (ClampMin = "0.0", Units = "cm"))
+    double BaseAttackDistance = 50.0;
 
     // Asset Manager registration
 public:

@@ -477,35 +477,71 @@ FName UMHCombatComponent::MakeCombatActionRuleRowName(EMHCombatState State, EMHP
     ));
 }
 
-void UMHCombatComponent::RefreshComboSettings()
+const UMHMeleeWeaponData* UMHCombatComponent::GetCurrentMeleeWeaponData()
 {
-    bCanComboAttack = false;
-    MaxComboCount = -1;
-    ComboResetTime = 0.0;
-
-    UMHEquipmentComponent* Equipment = GetOrCreateEquipmentComponent();
+    const UMHEquipmentComponent* Equipment = GetOrCreateEquipmentComponent();
 
     if (!IsValid(Equipment))
     {
-        return;
+        return nullptr;
     }
 
     const UMHWeaponData* WeaponData = Equipment->GetCurrentWeaponData();
 
     if (!IsValid(WeaponData))
     {
-        return;
+        return nullptr;
     }
 
-    const UMHMeleeWeaponData* MeleeWeaponData =
-        Cast<UMHMeleeWeaponData>(WeaponData);
+    return Cast<UMHMeleeWeaponData>(WeaponData);
+}
+
+// Melee attack range
+bool UMHCombatComponent::GetMeleeAttackRange(double& OutAttackRadius, double& OutAttackDistance)
+{
+    OutAttackRadius = 0.0;
+    OutAttackDistance = 0.0;
+
+    const UMHMeleeWeaponData* MeleeWeaponData = GetCurrentMeleeWeaponData();
+
+    if (!IsValid(MeleeWeaponData))
+    {
+        return false;
+    }
+
+    if (!FMath::IsFinite(MeleeWeaponData->BaseAttackRadius) || MeleeWeaponData->BaseAttackRadius <= 0.0)
+    {
+        return false;
+    }
+
+    if (!FMath::IsFinite(MeleeWeaponData->BaseAttackDistance) || MeleeWeaponData->BaseAttackDistance < 0.0)
+    {
+        return false;
+    }
+
+    OutAttackRadius = MeleeWeaponData->BaseAttackRadius;
+    OutAttackDistance = MeleeWeaponData->BaseAttackDistance;
+
+    return true;
+}
+
+
+void UMHCombatComponent::RefreshComboSettings()
+{
+    bCanComboAttack = false;
+    MaxComboCount = -1;
+    ComboResetTime = 0.0;
+
+    const UMHMeleeWeaponData* MeleeWeaponData = GetCurrentMeleeWeaponData();
 
     if (!IsValid(MeleeWeaponData))
     {
         return;
     }
 
-    if (MeleeWeaponData->MaxComboCount <= 0 || MeleeWeaponData->ComboResetTime <= 0.0)
+    if (MeleeWeaponData->MaxComboCount <= 0 ||
+        !FMath::IsFinite(MeleeWeaponData->ComboResetTime) ||
+        MeleeWeaponData->ComboResetTime <= 0.0)
     {
         return;
     }
