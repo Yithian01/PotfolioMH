@@ -16,6 +16,7 @@ class UStaticMeshComponent;
 class UMHInventoryComponent;
 class UMHPlayerStatComponent;
 
+struct FMHEntryItem;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FMHOnEquipmentChanged, EMHEquipmentSlot, ChangedSlot, FMHItemInstance, EquipmentItem);
 
@@ -23,6 +24,20 @@ UCLASS(Blueprintable, meta = (BlueprintSpawnableComponent))
 class POTFOLIOMH_API UMHEquipmentComponent : public UActorComponent
 {
     GENERATED_BODY()
+
+    // Equipment initialization
+public:
+    bool RestoreEquipment(const TArray<FMHEntryItem>& SavedItems);
+
+    // Equipment initialization helpers
+private:
+    bool ResolveEquipmentSlot(const FString& SlotKey, EMHEquipmentSlot& OutSlot) const;
+
+    bool IsValidEquipmentSlot(EMHEquipmentSlot Slot, const FMHItemInstance& Item) const;
+
+    bool ValidateWeaponSlots(const TMap<EMHEquipmentSlot, FGuid>& RestoredEquipment, const UMHInventoryComponent& Inventory) const;
+    
+    void ApplyRestoredEquipment(const TMap<EMHEquipmentSlot, FGuid>& PreviousEquipment, const UMHInventoryComponent& Inventory);
 
 
     // Equipment change notifications
@@ -37,8 +52,6 @@ private:
 
     UPROPERTY(Transient)
     TObjectPtr<UMHPlayerStatComponent> PlayerStatComponentRef = nullptr;
-
-
 
     // Equipment actions
 public:

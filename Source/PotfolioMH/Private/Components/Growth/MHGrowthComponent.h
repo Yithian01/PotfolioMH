@@ -103,6 +103,8 @@ public:
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Growth|Experience")
     void AwardExperience(int32 Amount);
 
+    bool RestoreEntryExperience(int64 TotalExperience, int32 ExpectedLevel);
+
     void RestoreInvestments(const FMHPrimaryAttributeValues& Saved);
 
     UFUNCTION(Server, Reliable, BlueprintCallable, Category = "Growth|Attributes")

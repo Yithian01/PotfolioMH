@@ -1,8 +1,302 @@
 #include "Components/Inventory/MHInventoryComponent.h"
 #include "Components/Equipment/MHEquipmentComponent.h"
 #include "Utils/MHComponentUtils.h"
+#include "Data/Item/MHAffixRow.h"
 #include "Data/Item/MHItemDefinition.h"
+
 #include "GameFramework/Pawn.h"
+#include "Engine/GameInstance.h"
+#include "Engine/DataTable.h"
+
+#include "GameSubSystem/MHItemDefinitionSubsystem.h"
+
+#include "WebApi/MHCharacterInGameData.h"
+
+
+// Inventory initialization
+bool UMHInventoryComponent::RestoreInventory(const TArray<FMHEntryItem>& SavedItems)
+{
+    const AActor* Owner = GetOwner();
+
+    if (!IsValid(Owner) || !Owner->HasAuthority())
+    {
+        return false;
+    }
+
+    const UGameInstance* GameInstance = Owner->GetGameInstance();
+
+    if (!IsValid(GameInstance))
+    {
+        return false;
+    }
+
+    const UMHItemDefinitionSubsystem* ItemSubsystem = GameInstance->GetSubsystem<UMHItemDefinitionSubsystem>();
+
+    if (!IsValid(ItemSubsystem) || !ItemSubsystem->IsReady())
+    {
+        return false;
+    }
+
+    TArray<FMHItemInstance> RestoredOwnedItems;
+    TMap<FGuid, FIntPoint> RestoredInventoryItems;
+    TMap<int32, FGuid> RestoredOccupants;
+    TSet<FGuid> RegisteredUIDs;
+
+    RestoredOwnedItems.Reserve(SavedItems.Num());
+    RegisteredUIDs.Reserve(SavedItems.Num());
+
+    for (const FMHEntryItem& SavedItem : SavedItems)
+    {
+        if (!SavedItem.ItemUid.IsValid())
+        {
+            return false;
+        }
+
+        if (RegisteredUIDs.Contains(SavedItem.ItemUid))
+        {
+            return false;
+        }
+
+        FMHItemInstance Item;
+
+        if (!BuildItemInstance(SavedItem, *ItemSubsystem, Item))
+        {
+            return false;
+        }
+
+        if (SavedItem.Location == TEXT("bag"))
+        {
+            const FIntPoint StartPoint(SavedItem.GridX, SavedItem.GridY);
+
+            if (!SavedItem.SlotKey.IsEmpty())
+            {
+                return false;
+            }
+
+            if (!RegisterInventoryCells(
+                Item,
+                StartPoint,
+                RestoredOccupants))
+            {
+                return false;
+            }
+
+            RestoredInventoryItems.Add(
+                Item.ItemUID,
+                StartPoint
+            );
+        }
+        else if (SavedItem.Location == TEXT("equipped"))
+        {
+            if (SavedItem.SlotKey.IsEmpty() ||
+                SavedItem.GridX != INDEX_NONE ||
+                SavedItem.GridY != INDEX_NONE)
+            {
+                return false;
+            }
+        }
+        else
+        {
+            return false;
+        }
+
+        RegisteredUIDs.Add(Item.ItemUID);
+
+        RestoredOwnedItems.Add(MoveTemp(Item));
+    }
+
+    OwnedItems = MoveTemp(RestoredOwnedItems);
+    InventoryItems = MoveTemp(RestoredInventoryItems);
+    InventoryIndexByUID = MoveTemp(RestoredOccupants);
+
+    return true;
+}
+
+bool UMHInventoryComponent::BuildItemInstance(const FMHEntryItem& SavedItem, const UMHItemDefinitionSubsystem& ItemSubsystem, FMHItemInstance& OutItem) const
+{
+    if (SavedItem.DefinitionKey.IsEmpty() ||
+        SavedItem.Quantity <= 0 ||
+        SavedItem.ItemLevel < 0)
+    {
+        return false;
+    }
+
+    const FName ItemId(*SavedItem.DefinitionKey);
+
+    UMHItemDefinition* Definition = ItemSubsystem.FindItemDefinition(ItemId);
+
+    if (!IsValid(Definition))
+    {
+        UE_LOG(LogTemp, Warning,
+            TEXT("Unkown item definition: %s"),
+            *SavedItem.DefinitionKey);
+
+        return false;
+    }
+
+    if (!Definition->Stackable && SavedItem.Quantity > 1)
+    {
+        return false;
+    }
+
+    const UEnum* QualityEnum = StaticEnum<EMHItemQuality>();
+
+    const int64 QualityValue = QualityEnum->GetValueByNameString(SavedItem.QualityKey);
+
+    if (QualityValue == INDEX_NONE ||
+        QualityValue == QualityEnum->GetMaxEnumValue())
+    {
+        return false;
+    }
+
+    OutItem.ItemUID = SavedItem.ItemUid;
+    OutItem.ItemDefinition = Definition;
+    OutItem.Quantity = SavedItem.Quantity;
+    OutItem.ItemLevel = SavedItem.ItemLevel;
+    OutItem.Quality = static_cast<EMHItemQuality>(QualityValue);
+
+    if (!RestoreItemAffixes(SavedItem, OutItem))
+    {
+        return false;
+    }
+
+    return true;
+}
+
+bool UMHInventoryComponent::RestoreItemAffixes(const FMHEntryItem& SavedItem, FMHItemInstance& OutItem) const
+{
+    OutItem.RolledAffixes.Reset();
+
+    if (SavedItem.RolledAffixes.IsEmpty())
+    {
+        return true;
+    }
+
+    if (!IsValid(AffixDataTable.Get()))
+    {
+        return false;
+    }
+
+    const UEnum* StatEnum = StaticEnum<EMHItemStatType>();
+
+    const UEnum* OperationEnum = StaticEnum<EMHStatModifierOp>();
+
+    for (const FMHEntryAffix& SavedAffix : SavedItem.RolledAffixes)
+    {
+        const FName RowName(*SavedAffix.AffixRowKey);
+
+        const FMHAffixRow* AffixRow = AffixDataTable->FindRow<FMHAffixRow>(
+                RowName,
+                TEXT("RestoreItemAffixes")
+            );
+
+        if (!AffixRow)
+        {
+            return false;
+        }
+
+        FMHRolledAffix RolledAffix;
+
+        RolledAffix.AffixRow.DataTable = AffixDataTable.Get();
+        RolledAffix.AffixRow.RowName = RowName;
+
+        for (const FMHEntryModifier& SavedModifier : SavedAffix.Modifiers)
+        {
+            const int64 StatValue = StatEnum->GetValueByNameString(SavedModifier.StatKey);
+
+            const int64 OperationValue =  OperationEnum->GetValueByNameString(SavedModifier.OperationKey);
+
+            if (StatValue == INDEX_NONE ||
+                StatValue == StatEnum->GetMaxEnumValue() ||
+                StatValue == static_cast<int64>(EMHItemStatType::None))
+            {
+                return false;
+            }
+
+            if (OperationValue == INDEX_NONE ||
+                OperationValue == OperationEnum->GetMaxEnumValue())
+            {
+                return false;
+            }
+
+            if (!FMath::IsFinite(SavedModifier.StatValue))
+            {
+                return false;
+            }
+
+            FMHStatModifier Modifier;
+
+            Modifier.StatType = static_cast<EMHItemStatType>(StatValue);
+
+            Modifier.Operation = static_cast<EMHStatModifierOp>(OperationValue);
+
+            Modifier.Value = SavedModifier.StatValue;
+
+            RolledAffix.Modifiers.Add(Modifier);
+        }
+
+        OutItem.RolledAffixes.Add(MoveTemp(RolledAffix));
+    }
+
+    return true;
+}
+
+bool UMHInventoryComponent::RegisterInventoryCells(const FMHItemInstance& Item, FIntPoint StartPoint, TMap<int32, FGuid>& OutOccupants) const
+{
+    const UMHItemDefinition* Definition = Item.ItemDefinition.Get();
+
+    if (!IsValid(Definition))
+    {
+        return false;
+    }
+
+    const FIntPoint ItemSize = Definition->ItemSize;
+
+    if (StartPoint.X < 0 || StartPoint.Y < 0 ||
+        ItemSize.X <= 0 || ItemSize.Y <= 0)
+    {
+        return 0;
+    }
+
+    if (ItemSize.X > MaxWidth || ItemSize.Y > MaxHeight)
+    {
+        return false;
+    }
+
+    if (StartPoint.X > MaxWidth - ItemSize.X ||
+        StartPoint.Y > MaxHeight - ItemSize.Y)
+    {
+        return false;
+    }
+
+    const int32 EndX = StartPoint.X + ItemSize.X;
+    const int32 EndY = StartPoint.Y + ItemSize.Y;
+
+    for (int32 Y = StartPoint.Y; Y < EndY; ++Y)
+    {
+        for (int32 X = StartPoint.X; X < EndX; ++X)
+        {
+            const int64 CellIndex = static_cast<int64>(Y) * MaxWidth + X;
+
+            if (CellIndex > MAX_int32)
+            {
+                return false;
+            }
+
+            const int32 Index = static_cast<int32>(CellIndex);
+
+            if (OutOccupants.Contains(Index))
+            {
+                return false;
+            }
+
+            OutOccupants.Add(Index, Item.ItemUID);
+        }
+    }
+
+    return true;
+
+}
 
 void UMHInventoryComponent::RefreshInventory()
 {

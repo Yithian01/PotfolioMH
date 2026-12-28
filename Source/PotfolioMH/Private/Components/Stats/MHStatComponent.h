@@ -128,8 +128,13 @@ private:
     UFUNCTION(BlueprintSetter)
     void SetBaseMagicalDefense(double Value);
 
+    // Health restoration
+protected:
     UFUNCTION(BlueprintSetter)
     void SetCurrentHp(double Value);
+
+    // Health limits
+private:
 
     UFUNCTION(BlueprintSetter)
     void SetMaxHp(double Value);

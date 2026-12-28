@@ -98,6 +98,39 @@ void UMHGrowthComponent::AwardExperience(int32 Amount)
     GetOwner()->ForceNetUpdate();
 }
 
+bool UMHGrowthComponent::RestoreEntryExperience(int64 TotalExperience, int32 ExpectedLevel)
+{
+    if (!IsValid(GetOwner()) || !GetOwner()->HasAuthority() || TotalExperience < 0)
+    {
+        return false;
+    }
+
+    if (ExperienceThresholds.IsEmpty())
+    {
+        RebuildExperienceThresholds();
+    }
+    if (TotalExperience > GetExperienceCeiling())
+    {
+        return false;
+    }
+
+    int32 Level = 1;
+    int64 Current = 0;
+    int64 Required = 0;
+    bool bMax = false;
+    CalculateLevelProgress(static_cast<int32>(TotalExperience), Level, Current, Required, bMax);
+    if (Level != ExpectedLevel)
+    {
+        return false;
+    }
+
+    EarnedExperience = static_cast<int32>(TotalExperience);
+    RefreshPlayerLevel();
+    ExperienceChanged.Broadcast();
+    GetOwner()->ForceNetUpdate();
+    return true;
+}
+
 void UMHGrowthComponent::RestoreInvestments(const FMHPrimaryAttributeValues& Saved)
 {
     if (GetOwner() && GetOwner()->HasAuthority())

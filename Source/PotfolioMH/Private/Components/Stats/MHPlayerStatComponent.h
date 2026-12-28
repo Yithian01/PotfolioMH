@@ -175,6 +175,14 @@ public:
     UPROPERTY(BlueprintAssignable, Category = "Stats|Primary")
     FMHPrimaryAttributesChanged OnPrimaryAttributesChanged;
 
+    // Stamina delegates
+public:
+    DECLARE_MULTICAST_DELEGATE(FSprintExhausted);
+
+    // Stamina notifications
+public:
+    FSprintExhausted OnSprintExhausted;
+
     // Calculations
 protected:
     double CalculateEquipmentStat(EMHItemStatType Type, double Base) const override;
@@ -198,9 +206,6 @@ protected:
 
     UFUNCTION(BlueprintImplementableEvent, Category = "Stats|Stamina")
     void ReceiveStaminaChanged();
-
-    UFUNCTION(BlueprintImplementableEvent, Category = "Stats|Stamina")
-    void ReceiveSprintExhausted();
 
     // Replication
 public:

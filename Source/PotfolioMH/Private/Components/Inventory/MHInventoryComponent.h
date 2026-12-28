@@ -7,6 +7,11 @@
 #include "MHInventoryComponent.generated.h"
 
 class UMHEquipmentComponent;
+class UMHItemDefinitionSubsystem;
+class UDataTable;
+struct FMHEntryItem;
+
+class UMHEquipmentComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FMHInventoryUpdated);
 
@@ -14,6 +19,34 @@ UCLASS(Blueprintable, meta = (BlueprintSpawnableComponent))
 class POTFOLIOMH_API UMHInventoryComponent : public UActorComponent
 {
     GENERATED_BODY()
+
+    // Inventory data references
+protected:
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Inventory|Data")
+    TObjectPtr<UDataTable> AffixDataTable = nullptr;
+
+    // Inventory initialization
+public:
+    bool RestoreInventory(const TArray<FMHEntryItem>& SavedItems);
+
+    // Inventory initialization helpers
+private:
+    bool BuildItemInstance(
+        const FMHEntryItem& SavedItem,
+        const UMHItemDefinitionSubsystem& ItemSubsystem,
+        FMHItemInstance& OutItem
+    ) const;
+
+    bool RestoreItemAffixes(
+        const FMHEntryItem& SavedItem,
+        FMHItemInstance& OutItem
+    ) const;
+
+    bool RegisterInventoryCells(
+        const FMHItemInstance& Item,
+        FIntPoint StartPoint,
+        TMap<int32, FGuid>& OutOccupants
+    ) const;
 
     // Component references
 private:

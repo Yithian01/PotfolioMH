@@ -2,9 +2,8 @@
 
 #include "Components/Growth/MHGrowthComponent.h"
 #include "GameFramework/PlayerState.h"
-#include "Engine/GameInstance.h"
 #include "GameFramework/Pawn.h"
-#include "GameSubSystem/MHCharacterEntrySubsystem.h"
+#include "WebApi/MHCharacterInGameData.h"
 #include "Net/UnrealNetwork.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
@@ -63,23 +62,14 @@ void UMHPlayerStatComponent::InitializePlayerStats()
         return;
     }
 
-    const APawn* Pawn = Cast<APawn>(GetOwner());
-
-    const UMHCharacterEntrySubsystem* Entry = nullptr;
-    if (Pawn && Pawn->GetNetMode() == NM_Standalone && Pawn->IsPlayerControlled())
+    if (bUseVitalityLimits)
     {
-        if (const UGameInstance* Instance = Pawn->GetGameInstance())
-        {
-            Entry = Instance->GetSubsystem<UMHCharacterEntrySubsystem>();
-        }
-    }
-
-    if (Entry && Entry->HasPendingInGameData() && Entry->PendingInGameData.CharacterId == Entry->SelectedCharacterId)
-        InitializeEntryResources(Entry->PendingInGameData);
-    else if (bUseVitalityLimits)
         InitializeVitalityLimits();
+    }
     else
+    {
         SetHealthLimits(StartingHealth, true);
+    }
 
     RecalculatePrimaryAttributes();
     SetBasePhysicalDefense(10.0);
@@ -91,6 +81,7 @@ void UMHPlayerStatComponent::InitializeEntryResources(const FMHCharacterInGameDa
         return;
 
     bEntryResourcesApplied = true;
+    SetBasePhysicalDefense(10.0);
     PendingInvestments = CharacterData.InvestedAttributes;
     RecalculatePrimaryAttributes();
     if (bUseVitalityLimits)
@@ -99,6 +90,11 @@ void UMHPlayerStatComponent::InitializeEntryResources(const FMHCharacterInGameDa
         SetHealthLimits(StartingHealth, true);
 
     const FMHEntryResources& Resources = CharacterData.Resources;
+    if (Resources.CurrentHp.bHasSavedValue)
+    {
+        SetCurrentHp(Resources.CurrentHp.Value);
+    }
+
     if (Resources.CurrentMana.bHasSavedValue)
     {
         SetCurrentMana(Resources.CurrentMana.Value);
@@ -210,7 +206,15 @@ void UMHPlayerStatComponent::SetMaxMana(double Value)
 void UMHPlayerStatComponent::SetCurrentStamina(double Value)
 {
     if (GetOwner() && GetOwner()->HasAuthority() && Stamina.SetCurrent(Value))
+    {
+        if (bSprintDraining && Stamina.Current <= 0.0)
+        {
+            StartStaminaRecovery();
+            OnSprintExhausted.Broadcast();
+        }
+
         OnRep_Stamina();
+    }
 }
 
 void UMHPlayerStatComponent::SetMaxStamina(double Value)
@@ -249,6 +253,11 @@ void UMHPlayerStatComponent::StartSprintDrain()
 
     bSprintDraining = true;
     SpendStamina(SprintStartCost);
+    if (!bSprintDraining)
+    {
+        return;
+    }
+
     GetWorld()->GetTimerManager().SetTimer(StaminaTimer, this, &ThisClass::DrainSprintTick, SprintTickInterval, true);
 }
 
@@ -316,15 +325,7 @@ void UMHPlayerStatComponent::ApplyVitalityLimits(double HealthLimit, double Stam
 
 void UMHPlayerStatComponent::DrainSprintTick()
 {
-    // The original sprint checks the start cost before charging the recurring cost.
-    if (HasStaminaAbove(SprintStartCost))
-    {
-        SpendStamina(SprintTickCost);
-        return;
-    }
-
-    StartStaminaRecovery();
-    ReceiveSprintExhausted();
+    SpendStamina(SprintTickCost);
 }
 
 void UMHPlayerStatComponent::RecoverStaminaTick()

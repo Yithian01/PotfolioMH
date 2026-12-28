@@ -10,8 +10,236 @@
 #include "Components/Combat/MHCombatComponent.h"
 #include "Animation/AnimMontage.h"
 
-
 #include "Net/UnrealNetwork.h"
+#include "Characters/Player/MHPlayerCharacter.h"
+#include "WebApi/MHCharacterInGameData.h"
+
+// Equipment initialization
+bool UMHEquipmentComponent::RestoreEquipment(const TArray<FMHEntryItem>& SavedItems)
+{
+    AActor* Owner = GetOwner();
+
+    if (!IsValid(Owner) || !Owner->HasAuthority())
+    {
+        return false;
+    }
+
+    UMHInventoryComponent* Inventory = GetOrCreateInventoryComponent();
+
+    if (!IsValid(Inventory))
+    {
+        return false;
+    }
+
+    UMHPlayerStatComponent* PlayerStats = MHComponentUtils::GetOrCacheComponent(Owner, PlayerStatComponentRef);
+
+    if (!IsValid(PlayerStats))
+    {
+        return false;
+    }
+
+    TMap<EMHEquipmentSlot, FGuid> RestoredEquipment;
+    TSet<FGuid> EquippedUIDs;
+
+    for (const FMHEntryItem& SavedItem : SavedItems)
+    {
+        if (SavedItem.Location == TEXT("bag"))
+        {
+            continue;
+        }
+
+        if (SavedItem.Location != TEXT("equipped"))
+        {
+            return false;
+        }
+
+        if (!SavedItem.ItemUid.IsValid() || EquippedUIDs.Contains(SavedItem.ItemUid))
+        {
+            return false;
+        }
+
+        EMHEquipmentSlot Slot = EMHEquipmentSlot::None;
+
+        if (!ResolveEquipmentSlot(SavedItem.SlotKey, Slot))
+        {
+            return false;
+        }
+
+        if (RestoredEquipment.Contains(Slot))
+        {
+            return false;
+        }
+
+        const FMHItemInstance Item = Inventory->GetItemByUID(SavedItem.ItemUid);
+
+        if (Item.ItemUID != SavedItem.ItemUid || !IsValid(Item.ItemDefinition.Get()))
+        {
+            return false;
+        }
+
+        if (Item.ItemDefinition->ItemId != FName(*SavedItem.DefinitionKey))
+        {
+            return false;
+        }
+
+        FIntPoint StartPoint;
+
+        if (Inventory->GetStartPointByUID(SavedItem.ItemUid, StartPoint))
+        {
+            return false;
+        }
+
+        if (!IsValidEquipmentSlot(Slot, Item))
+        {
+            return false;
+        }
+
+        RestoredEquipment.Add(Slot, Item.ItemUID);
+        EquippedUIDs.Add(Item.ItemUID);
+    }
+
+    if (!ValidateWeaponSlots(RestoredEquipment, *Inventory))
+    {
+        return false;
+    }
+
+    const TMap<EMHEquipmentSlot, FGuid> PreviousEquipment = EquipmentItems;
+
+    EquipmentItems = MoveTemp(RestoredEquipment);
+
+    ApplyRestoredEquipment(PreviousEquipment, *Inventory);
+
+    return true;
+}
+
+bool UMHEquipmentComponent::ResolveEquipmentSlot(const FString& SlotKey, EMHEquipmentSlot& OutSlot) const
+{
+    static const TMap<FString, EMHEquipmentSlot> SlotMap =
+    {
+        { TEXT("right_weapon"), EMHEquipmentSlot::RightWeapon },
+        { TEXT("left_weapon"),  EMHEquipmentSlot::LeftWeapon },
+        { TEXT("right_ring"),   EMHEquipmentSlot::RightRing },
+        { TEXT("left_ring"),    EMHEquipmentSlot::LeftRing },
+        { TEXT("helmet"),       EMHEquipmentSlot::Helmet },
+        { TEXT("armor"),        EMHEquipmentSlot::Armor },
+        { TEXT("gloves"),       EMHEquipmentSlot::Gloves },
+        { TEXT("boots"),        EMHEquipmentSlot::Boots },
+        { TEXT("amulet"),       EMHEquipmentSlot::Amulet },
+        { TEXT("belt"),         EMHEquipmentSlot::Belt }
+    };
+
+    OutSlot = EMHEquipmentSlot::None;
+
+    const EMHEquipmentSlot* FoundSlot = SlotMap.Find(SlotKey);
+
+    if (!FoundSlot)
+    {
+        return false;
+    }
+
+    OutSlot = *FoundSlot;
+
+    return true;
+}
+
+bool UMHEquipmentComponent::IsValidEquipmentSlot(EMHEquipmentSlot Slot, const FMHItemInstance& Item) const
+{
+    const UMHItemDefinition* Definition = Item.ItemDefinition.Get();
+
+    if (!IsValid(Definition))
+    {
+        return false;
+    }
+
+    switch (Definition->ItemType)
+    {
+    case EMHItemType::Weapon:
+    {
+        if (IsTwoHandedItem(Item))
+        {
+            return Slot == EMHEquipmentSlot::RightWeapon;
+        }
+
+        return Slot == EMHEquipmentSlot::RightWeapon ||
+            Slot == EMHEquipmentSlot::LeftWeapon;
+    }
+
+    case EMHItemType::Helmet:
+        return Slot == EMHEquipmentSlot::Helmet;
+
+    case EMHItemType::Armor:
+        return Slot == EMHEquipmentSlot::Armor;
+
+    case EMHItemType::Gloves:
+        return Slot == EMHEquipmentSlot::Gloves;
+
+    case EMHItemType::Boots:
+        return Slot == EMHEquipmentSlot::Boots;
+
+    case EMHItemType::Belt:
+        return Slot == EMHEquipmentSlot::Belt;
+
+    case EMHItemType::Amulet:
+        return Slot == EMHEquipmentSlot::Amulet;
+
+    case EMHItemType::Ring:
+        return Slot == EMHEquipmentSlot::LeftRing ||
+            Slot == EMHEquipmentSlot::RightRing;
+
+    default:
+        return false;
+    }
+}
+
+bool UMHEquipmentComponent::ValidateWeaponSlots(const TMap<EMHEquipmentSlot, FGuid>& RestoredEquipment, const UMHInventoryComponent& Inventory) const
+{
+    const FGuid* RightWeaponUID = RestoredEquipment.Find(EMHEquipmentSlot::RightWeapon);
+
+    if (!RightWeaponUID)
+    {
+        return true;
+    }
+
+    const FMHItemInstance RightWeapon = Inventory.GetItemByUID(*RightWeaponUID);
+
+    if (!IsValid(RightWeapon.ItemDefinition.Get()))
+    {
+        return false;
+    }
+
+    if (IsTwoHandedItem(RightWeapon) &&  RestoredEquipment.Contains(EMHEquipmentSlot::LeftWeapon))
+    {
+        return false;
+    }
+
+    return true;
+}
+
+void UMHEquipmentComponent::ApplyRestoredEquipment(const TMap<EMHEquipmentSlot, FGuid>& PreviousEquipment, const UMHInventoryComponent& Inventory)
+{
+    // Remove previous equipment modifiers
+    for (const TPair<EMHEquipmentSlot, FGuid>& Pair : PreviousEquipment)
+    {
+        if (!EquipmentItems.Contains(Pair.Key))
+        {
+            RefreshItem(Pair.Key, FMHItemInstance());
+        }
+    }
+
+    // Apply restored equipment modifiers
+    for (const TPair<EMHEquipmentSlot, FGuid>& Pair : EquipmentItems)
+    {
+        const FMHItemInstance Item = Inventory.GetItemByUID(Pair.Value);
+
+        RefreshItem(Pair.Key, Item);
+    }
+
+    // Update weapon visuals and behavior state
+    CurrentWeaponBehaviorState = UpdateWeaponVisual();
+
+    // Update armor visuals
+    UpdateArmorVisual(EMHEquipmentSlot::Helmet);
+}
 
 bool UMHEquipmentComponent::TryEquipItem(
     EMHEquipmentSlot TargetSlot, EMHStorageType StorageType, EMHEquipmentSlot EquippedSlotType, FGuid TargetItemUID,
