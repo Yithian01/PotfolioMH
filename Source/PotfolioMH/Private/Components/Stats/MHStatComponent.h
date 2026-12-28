@@ -14,6 +14,7 @@ class POTFOLIOMH_API UMHStatComponent : public UActorComponent
     // Delegate types
 public:
     DECLARE_MULTICAST_DELEGATE_TwoParams(FHealthChanged, double, double);
+    DECLARE_MULTICAST_DELEGATE(FCombatStatsChanged);
 
     // Delegate accessors
 public:
@@ -22,9 +23,16 @@ public:
         return HealthChanged;
     }
 
+    FCombatStatsChanged& OnCombatStatsChanged()
+    {
+        return CombatStatsChanged;
+    }
+
     // Delegate instances
 private:
     FHealthChanged HealthChanged;
+
+    FCombatStatsChanged CombatStatsChanged;
 
     // Constants
 public:
@@ -50,16 +58,16 @@ private:
 
     // Runtime state
 private:
-    UPROPERTY(Replicated)
+    UPROPERTY(ReplicatedUsing = OnRep_CombatStats)
     double PhysicalAttackPower = DefaultPhysicalAttack;
 
-    UPROPERTY(Replicated)
+    UPROPERTY(ReplicatedUsing = OnRep_CombatStats)
     double MagicalAttackPower = 0.0;
 
-    UPROPERTY(Replicated)
+    UPROPERTY(ReplicatedUsing = OnRep_CombatStats)
     double PhysicalDefensePower = 0.0;
 
-    UPROPERTY(Replicated)
+    UPROPERTY(ReplicatedUsing = OnRep_CombatStats)
     double MagicalDefensePower = 0.0;
 
     UPROPERTY(ReplicatedUsing = OnRep_HealthCurrent, EditDefaultsOnly, BlueprintSetter = SetCurrentHp,
@@ -143,6 +151,10 @@ private:
 protected:
     void NotifyHealthChanged();
 
+    // Combat stat notifications
+private:
+    void NotifyCombatStatsChanged();
+
     // Blueprint events
 protected:
     // 플레이어와 몬스터의 자식 BP가 각각 자기 UI에 변경을 전달합니다.
@@ -160,4 +172,7 @@ private:
 
     UFUNCTION()
     void OnRep_HealthMaximum();
+
+    UFUNCTION()
+    void OnRep_CombatStats();
 };

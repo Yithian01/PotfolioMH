@@ -69,13 +69,22 @@ void UMHStatComponent::SetBasePhysicalDefense(double Value)
 
 void UMHStatComponent::RefreshCombatStats()
 {
-    if (GetOwner() && GetOwner()->HasAuthority())
+    if (!GetOwner() || !GetOwner()->HasAuthority())
     {
-        PhysicalAttackPower = CalculateEquipmentStat(EMHItemStatType::PhysicalAttackPower, AttackPower);
-        MagicalAttackPower = CalculateEquipmentStat(EMHItemStatType::MagicalAttackPower, BaseMagicalAttack);
-        PhysicalDefensePower = CalculateEquipmentStat(EMHItemStatType::PhysicalDefensePower, DefensePower);
-        MagicalDefensePower = CalculateEquipmentStat(EMHItemStatType::MagicalDefensePower, BaseMagicalDefense);
+        return;
     }
+
+    const double NewPhysicalAttack = CalculateEquipmentStat(EMHItemStatType::PhysicalAttackPower, AttackPower);
+    const double NewMagicalAttack = CalculateEquipmentStat(EMHItemStatType::MagicalAttackPower, BaseMagicalAttack);
+    const double NewPhysicalDefense = CalculateEquipmentStat(EMHItemStatType::PhysicalDefensePower, DefensePower);
+    const double NewMagicalDefense = CalculateEquipmentStat(EMHItemStatType::MagicalDefensePower, BaseMagicalDefense);
+
+    PhysicalAttackPower = NewPhysicalAttack;
+    MagicalAttackPower = NewMagicalAttack;
+    PhysicalDefensePower = NewPhysicalDefense;
+    MagicalDefensePower = NewMagicalDefense;
+
+    NotifyCombatStatsChanged();
 }
 
 void UMHStatComponent::SetHealthLimits(double NewMaxHp, bool bFill)
@@ -153,6 +162,11 @@ void UMHStatComponent::NotifyHealthChanged()
     OnHealthChanged(CurrentHp, MaxHp);
 }
 
+void UMHStatComponent::NotifyCombatStatsChanged()
+{
+    CombatStatsChanged.Broadcast();
+}
+
 void UMHStatComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
@@ -172,4 +186,9 @@ void UMHStatComponent::OnRep_HealthCurrent()
 void UMHStatComponent::OnRep_HealthMaximum()
 {
     NotifyHealthChanged();
+}
+
+void UMHStatComponent::OnRep_CombatStats()
+{
+    NotifyCombatStatsChanged();
 }
