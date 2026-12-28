@@ -194,13 +194,17 @@ void UMHPlayerStatComponent::ApplyInvestedVitality(int32 InvestedVitality)
 void UMHPlayerStatComponent::SetCurrentMana(double Value)
 {
     if (GetOwner() && GetOwner()->HasAuthority() && Mana.SetCurrent(Value))
-        OnRep_Mana();
+    {
+        NotifyManaChanged();
+    }
 }
 
 void UMHPlayerStatComponent::SetMaxMana(double Value)
 {
     if (GetOwner() && GetOwner()->HasAuthority() && Mana.SetMaximum(Value))
-        OnRep_Mana();
+    {
+        NotifyManaChanged();
+    }
 }
 
 void UMHPlayerStatComponent::SetCurrentStamina(double Value)
@@ -213,14 +217,16 @@ void UMHPlayerStatComponent::SetCurrentStamina(double Value)
             OnSprintExhausted.Broadcast();
         }
 
-        OnRep_Stamina();
+        NotifyStaminaChanged();
     }
 }
 
 void UMHPlayerStatComponent::SetMaxStamina(double Value)
 {
     if (GetOwner() && GetOwner()->HasAuthority() && Stamina.SetMaximum(Value))
-        OnRep_Stamina();
+    {
+        NotifyStaminaChanged();
+    }
 }
 
 void UMHPlayerStatComponent::SpendStamina(double Amount)
@@ -274,6 +280,20 @@ void UMHPlayerStatComponent::StartStaminaRecovery()
     Timers.SetTimer(StaminaTimer, this, &ThisClass::RecoverStaminaTick, RecoveryInterval, true);
 }
 
+void UMHPlayerStatComponent::NotifyManaChanged()
+{
+    ManaChanged.Broadcast(Mana.Current, Mana.Maximum);
+
+    ReceiveManaChanged();
+}
+
+void UMHPlayerStatComponent::NotifyStaminaChanged()
+{
+    StaminaChanged.Broadcast(Stamina.Current, Stamina.Maximum);
+
+    ReceiveStaminaChanged();
+}
+
 double UMHPlayerStatComponent::CalculateEquipmentStat(EMHItemStatType Type, double Base) const
 {
     double Flat = 0.0;
@@ -320,7 +340,9 @@ void UMHPlayerStatComponent::ApplyVitalityLimits(double HealthLimit, double Stam
     const bool bMaximumChanged = Stamina.SetMaximum(StaminaLimit);
     const bool bCurrentChanged = bFill && Stamina.SetCurrent(Stamina.Maximum);
     if (bMaximumChanged || bCurrentChanged)
-        OnRep_Stamina();
+    {
+        NotifyStaminaChanged();
+    }
 }
 
 void UMHPlayerStatComponent::DrainSprintTick()
@@ -348,10 +370,10 @@ void UMHPlayerStatComponent::OnRep_CurrentPrimaryAttributes()
 
 void UMHPlayerStatComponent::OnRep_Mana()
 {
-    ReceiveManaChanged();
+    NotifyManaChanged();
 }
 
 void UMHPlayerStatComponent::OnRep_Stamina()
 {
-    ReceiveStaminaChanged();
+    NotifyStaminaChanged();
 }

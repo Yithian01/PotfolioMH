@@ -17,6 +17,8 @@ public:
 
     DECLARE_MULTICAST_DELEGATE_TwoParams(FPlayerLevelChanged, int32, int32);
 
+    DECLARE_MULTICAST_DELEGATE_OneParam(FAttributePointsChanged, int32);
+
     // Delegatess
 public:
     FExperienceChanged& OnExperienceChanged()
@@ -29,11 +31,18 @@ public:
         return PlayerLevelChanged;
     }
 
+    FAttributePointsChanged& OnAttributePointsChanged()
+    {
+        return AttributePointsChanged;
+    }
+
     // Delegate instances
 private:
     FExperienceChanged ExperienceChanged;
 
     FPlayerLevelChanged PlayerLevelChanged;
+
+    FAttributePointsChanged AttributePointsChanged;
 
     // Settings
 protected:
@@ -48,7 +57,7 @@ protected:
 
     // Runtime state
 protected:
-    UPROPERTY(EditDefaultsOnly, Replicated, BlueprintReadOnly, Category = "Growth|Attributes")
+    UPROPERTY(EditDefaultsOnly, ReplicatedUsing = OnRep_AllocatedAttributes, BlueprintReadOnly, Category = "Growth|Attributes")
     FMHPrimaryAttributeValues AllocatedAttributes;
 
     // Runtime state
@@ -128,6 +137,11 @@ private:
 
     void ApplyAllocatedAttributes(const FMHPrimaryAttributeValues& NewValues);
 
+    // Attribute point notifications
+private:
+    void NotifyAttributePointsChanged();
+
+
     // Event handlers
 private:
     UFUNCTION()
@@ -144,4 +158,7 @@ private:
 
     UFUNCTION()
     void OnRep_EarnedExperience();
+
+    UFUNCTION()
+    void OnRep_AllocatedAttributes();
 };

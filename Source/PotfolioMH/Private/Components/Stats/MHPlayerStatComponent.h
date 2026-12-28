@@ -175,13 +175,37 @@ public:
     UPROPERTY(BlueprintAssignable, Category = "Stats|Primary")
     FMHPrimaryAttributesChanged OnPrimaryAttributesChanged;
 
-    // Stamina delegates
+    // Delegate types
 public:
+    DECLARE_MULTICAST_DELEGATE_TwoParams(FResourceChanged, double, double);
+
     DECLARE_MULTICAST_DELEGATE(FSprintExhausted);
 
-    // Stamina notifications
+    // Delegate accessors
+public:
+    FResourceChanged& OnManaChangedNative()
+    {
+        return ManaChanged;
+    }
+
+    FResourceChanged& OnStaminaChangedNative()
+    {
+        return StaminaChanged;
+    }
+
+    // Resource delegate instances
+private:
+    FResourceChanged ManaChanged;
+    FResourceChanged StaminaChanged;
+
+    // Sprint delegate instances
 public:
     FSprintExhausted OnSprintExhausted;
+
+    // Resource notifications
+private:
+    void NotifyManaChanged();
+    void NotifyStaminaChanged();
 
     // Calculations
 protected:

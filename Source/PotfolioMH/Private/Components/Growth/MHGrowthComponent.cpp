@@ -136,7 +136,10 @@ void UMHGrowthComponent::RestoreInvestments(const FMHPrimaryAttributeValues& Sav
     if (GetOwner() && GetOwner()->HasAuthority())
     {
         AllocatedAttributes = Saved;
+
         GetOwner()->ForceNetUpdate();
+
+        NotifyAttributePointsChanged();
     }
 }
 
@@ -244,24 +247,38 @@ void UMHGrowthComponent::RefreshPlayerLevel()
         PreviousLevel,
         PlayerLevel
     );
+
+    NotifyAttributePointsChanged();
 }
 
 void UMHGrowthComponent::ApplyAllocatedAttributes(const FMHPrimaryAttributeValues& NewValues)
 {
     const bool bVitalityChanged = NewValues.Vitality != AllocatedAttributes.Vitality;
+
     AllocatedAttributes = NewValues;
+
     GetOwner()->ForceNetUpdate();
+
+    NotifyAttributePointsChanged();
 
     const auto* State = Cast<APlayerState>(GetOwner());
     if (!State || !State->GetPawn())
+    {
         return;
+    }
 
     if (auto* Stats = State->GetPawn()->FindComponentByClass<UMHPlayerStatComponent>())
     {
         if (bVitalityChanged)
             Stats->ApplyInvestedVitality(NewValues.Vitality);
+
         Stats->RefreshFromGrowth(*this);
     }
+}
+
+void UMHGrowthComponent::NotifyAttributePointsChanged()
+{
+    AttributePointsChanged.Broadcast(GetUnspentAttributePoints());
 }
 
 void UMHGrowthComponent::HandlePawnSet(APlayerState* State, APawn* NewPawn, APawn* OldPawn)
@@ -290,6 +307,17 @@ void UMHGrowthComponent::OnRep_PlayerLevel(int32 PreviousLevel)
 void UMHGrowthComponent::OnRep_EarnedExperience()
 {
     if (ExperienceThresholds.IsEmpty())
+    {
         RebuildExperienceThresholds();
+
+    }
+
     ExperienceChanged.Broadcast();
+
+    NotifyAttributePointsChanged();
+}
+
+void UMHGrowthComponent::OnRep_AllocatedAttributes()
+{
+    NotifyAttributePointsChanged();
 }
