@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataTable.h"
-#include "MHItemQuality.h"
+#include "Data/Item/Quality/MHItemQuality.h"
 #include "MHQualityRuleRow.generated.h"
 
 USTRUCT(BlueprintType)

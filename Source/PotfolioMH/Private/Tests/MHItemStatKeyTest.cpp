@@ -1,7 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Misc/AutomationTest.h"
-#include "Data/Item/MHItemStatType.h"
+#include "Data/Item/Stat/MHItemStatType.h"
 #include "WebApi/MHCharacterInGameData.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMHItemStatKeyTest, "PotfolioMH.Items.StatKeyCompatibility",

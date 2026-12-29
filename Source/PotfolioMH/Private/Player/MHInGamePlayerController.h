@@ -90,7 +90,9 @@ private:
     // Internal updates
 private:
     TSubclassOf<UUserWidget> ResolveWidgetClass(EMHInGameUIType UIType) const;
+
     void HideActivePanel();
+
     void UpdateLocalInputMode();
 
     void ObservePlayerState();

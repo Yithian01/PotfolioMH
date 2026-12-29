@@ -1,4 +1,4 @@
-#include "MHItemDefinition.h"
+#include "Data/Item/Core/MHItemDefinition.h"
 #include "Misc/PackageName.h"
 
 FPrimaryAssetId UMHItemDefinition::GetPrimaryAssetId() const

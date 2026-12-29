@@ -2,10 +2,10 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataTable.h"
-#include "MHAffixKind.h"
-#include "MHItemQuality.h"
-#include "MHItemType.h"
-#include "MHStatRoll.h"
+#include "Data/Item/Affix/MHAffixKind.h"
+#include "Data/Item/Quality/MHItemQuality.h"
+#include "Data/Item/Core/MHItemType.h"
+#include "Data/Item/Stat/MHStatRoll.h"
 #include "MHAffixRow.generated.h"
 
 USTRUCT(BlueprintType)

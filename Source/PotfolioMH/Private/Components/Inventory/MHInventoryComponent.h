@@ -1,9 +1,9 @@
 #pragma once
 
 #include "Components/ActorComponent.h"
-#include "Data/Item/MHItemInstance.h"
-#include "Data/Item/MHEquipmentSlot.h"
-#include "Data/Item/MHStorageType.h"
+#include "Data/Item/Core/MHItemInstance.h"
+#include "Data/Item/Equipment/MHEquipmentSlot.h"
+#include "Data/Item/Core/MHStorageType.h"
 #include "MHInventoryComponent.generated.h"
 
 class UMHEquipmentComponent;

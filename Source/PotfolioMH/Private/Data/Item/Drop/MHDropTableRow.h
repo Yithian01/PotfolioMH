@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataTable.h"
-#include "MHDropEntry.h"
+#include "Data/Item/Drop/MHDropEntry.h"
 #include "MHDropTableRow.generated.h"
 
 USTRUCT(BlueprintType)

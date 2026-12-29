@@ -1,8 +1,8 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "MHItemStatType.h"
-#include "MHStatModifierOp.h"
+#include "Data/Item/Stat/MHItemStatType.h"
+#include "Data/Item/Stat/MHStatModifierOp.h"
 #include "MHStatModifier.generated.h"
 
 USTRUCT(BlueprintType)

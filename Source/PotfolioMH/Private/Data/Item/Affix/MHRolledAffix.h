@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataTable.h"
-#include "MHStatModifier.h"
+#include "Data/Item/Stat/MHStatModifier.h"
 #include "MHRolledAffix.generated.h"
 
 USTRUCT(BlueprintType)

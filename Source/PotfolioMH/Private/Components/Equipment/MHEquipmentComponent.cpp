@@ -4,7 +4,7 @@
 #include "Utils/MHComponentUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/Actor.h"
-#include "Data/Item/MHItemDefinition.h"
+#include "Data/Item/Core/MHItemDefinition.h"
 #include "Data/Combat/Weapon/MHMeleeWeaponData.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/Combat/MHCombatComponent.h"

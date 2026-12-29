@@ -13,6 +13,7 @@
 #include "Components/Equipment/MHEquipmentComponent.h"
 #include "Components/Combat/MHCombatComponent.h"
 #include "Components/Growth/MHGrowthComponent.h"
+#include "Data/Character/MHCharacterClass.h"
 
 #include "Engine/GameInstance.h"
 #include "GameSubSystem/MHCharacterEntrySubsystem.h"
@@ -68,7 +69,7 @@ bool AMHPlayerCharacter::InitializeCharacter()
         }
 
         // Restore saved character data
-        if (!InitializeCharacterData(*CharacterData))
+        if (!InitializeCharacterData(EntryState.Get(), *CharacterData))
         {
             UE_LOG(LogTemp, Error,
                 TEXT("Failed to restore character data."));
@@ -192,10 +193,29 @@ const FMHCharacterInGameData* AMHPlayerCharacter::GetCharacterEntryData() const
     return &EntrySubsystem->PendingInGameData;
 }
 
-bool AMHPlayerCharacter::InitializeCharacterData(const FMHCharacterInGameData& CharacterData)
+bool AMHPlayerCharacter::InitializeCharacterData(AMHInGamePlayerState* InPlayerState, const FMHCharacterInGameData& CharacterData)
 {
-    if (!CharacterData.CharacterId.IsValid())
+    // Validate player state
+    if (!HasAuthority() ||
+        !IsValid(InPlayerState) ||
+        InPlayerState != GetPlayerState<AMHInGamePlayerState>())
     {
+        return false;
+    }
+
+    // Validate character identity
+    if (!CharacterData.CharacterId.IsValid() ||
+        CharacterData.DisplayName.TrimStartAndEnd().IsEmpty())
+    {
+        return false;
+    }
+
+    if (MHCharacterClass::FromString(CharacterData.ClassKey) == EMHCharacterClass::None)
+    {
+        UE_LOG(LogTemp, Error,
+            TEXT("Invalid character class: %s"),
+            *CharacterData.ClassKey);
+
         return false;
     }
 
@@ -235,6 +255,17 @@ bool AMHPlayerCharacter::InitializeCharacterData(const FMHCharacterInGameData& C
     // Restore primary attributes and resources
     PlayerStatComponentRef->InitializeEntryResources(CharacterData);
 
+    // Initialize character identity
+    if (!IsValid(InPlayerState) ||
+        InPlayerState != GetPlayerState<AMHInGamePlayerState>() ||
+        !InPlayerState->InitializeCharacterIdentity(CharacterData))
+    {
+        UE_LOG(LogTemp, Error,
+            TEXT("Falied to initalize character identity."));
+
+        return false;
+    }
+    
     return true;
 }
 

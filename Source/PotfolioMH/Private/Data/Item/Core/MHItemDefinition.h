@@ -2,8 +2,8 @@
 
 #include "Engine/DataAsset.h"
 #include "Engine/DataTable.h"
-#include "MHItemType.h"
-#include "MHStorageType.h"
+#include "Data/Item/Core/MHItemType.h"
+#include "Data/Item/Core/MHStorageType.h"
 #include "MHItemDefinition.generated.h"
 
 class UMHWeaponData;

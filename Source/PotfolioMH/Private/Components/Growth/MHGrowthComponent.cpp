@@ -253,8 +253,6 @@ void UMHGrowthComponent::RefreshPlayerLevel()
 
 void UMHGrowthComponent::ApplyAllocatedAttributes(const FMHPrimaryAttributeValues& NewValues)
 {
-    const bool bVitalityChanged = NewValues.Vitality != AllocatedAttributes.Vitality;
-
     AllocatedAttributes = NewValues;
 
     GetOwner()->ForceNetUpdate();
@@ -269,9 +267,6 @@ void UMHGrowthComponent::ApplyAllocatedAttributes(const FMHPrimaryAttributeValue
 
     if (auto* Stats = State->GetPawn()->FindComponentByClass<UMHPlayerStatComponent>())
     {
-        if (bVitalityChanged)
-            Stats->ApplyInvestedVitality(NewValues.Vitality);
-
         Stats->RefreshFromGrowth(*this);
     }
 }

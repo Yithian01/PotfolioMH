@@ -1,6 +1,6 @@
 #include "WebApi/MHCharacterInGameData.h"
 #include "Serialization/JsonSerializer.h"
-#include "Data/Item/MHItemStatType.h"
+#include "Data/Item/Stat/MHItemStatType.h"
 
 namespace
 {

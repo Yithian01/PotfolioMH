@@ -1,8 +1,8 @@
 #include "Components/Inventory/MHInventoryComponent.h"
 #include "Components/Equipment/MHEquipmentComponent.h"
 #include "Utils/MHComponentUtils.h"
-#include "Data/Item/MHAffixRow.h"
-#include "Data/Item/MHItemDefinition.h"
+#include "Data/Item/Affix/MHAffixRow.h"
+#include "Data/Item/Core/MHItemDefinition.h"
 
 #include "GameFramework/Pawn.h"
 #include "Engine/GameInstance.h"

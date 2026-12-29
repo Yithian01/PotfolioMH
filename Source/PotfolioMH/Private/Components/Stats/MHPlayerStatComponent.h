@@ -1,8 +1,9 @@
 ﻿#pragma once
 
 #include "Components/Stats/MHStatComponent.h"
-#include "Data/Item/MHItemInstance.h"
-#include "Data/Item/MHEquipmentSlot.h"
+#include "Data/Item/Core/MHItemInstance.h"
+#include "Data/Item/Equipment/MHEquipmentSlot.h"
+#include "Data/Character/MHAttributeScaling.h"
 #include "WebApi/MHCharacterInGameData.h"
 #include "MHPlayerStatComponent.generated.h"
 
@@ -33,7 +34,11 @@ class POTFOLIOMH_API UMHPlayerStatComponent : public UMHStatComponent
 {
     GENERATED_BODY()
 
-    // Settings
+    // Lifecycle
+protected:
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+    // Default combat settings
 public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Stats|Offense")
     double AttackSpeed = 0.0;
@@ -41,27 +46,13 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Stats|Movement")
     double MoveSpeed = 400.0;
 
-    // Settings
+    // Attribute scaling settings
 protected:
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Stats|Primary")
-    FMHPrimaryAttributeValues BasePrimaryAttributes;
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Stats|Scaling")
+    FMHAttributeScaling AttributeScaling;
 
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Stats|Vitality")
-    bool bUseVitalityLimits = false;
-
-    // Level-one resource totals already include the class's starting vitality.
-    UPROPERTY(EditDefaultsOnly, Category = "Stats|Vitality", meta = (ClampMin = "1"))
-    double StartingHealth = 100.0;
-
-    UPROPERTY(EditDefaultsOnly, Category = "Stats|Vitality", meta = (ClampMin = "1"))
-    double StartingStamina = 100.0;
-
-    UPROPERTY(EditDefaultsOnly, Category = "Stats|Vitality", meta = (ClampMin = "0"))
-    double HealthPerVitality = 4.0;
-
-    UPROPERTY(EditDefaultsOnly, Category = "Stats|Vitality", meta = (ClampMin = "0"))
-    double StaminaPerVitality = 1.0;
-
+    // Stamina consumption settings
+protected:
     UPROPERTY(EditDefaultsOnly, Category = "Stats|Stamina", meta = (ClampMin = "0"))
     double SprintStartCost = 1.0;
 
@@ -71,51 +62,88 @@ protected:
     UPROPERTY(EditDefaultsOnly, Category = "Stats|Stamina", meta = (ClampMin = "0.01"))
     float SprintTickInterval = 1.0f;
 
-    UPROPERTY(EditDefaultsOnly, Category = "Stats|Stamina", meta = (ClampMin = "0"))
+    // Stamina recovery settings
+protected:
+    UPROPERTY(EditDefaultsOnly, Category = "Stats|Stamina",
+        meta = (ClampMin = "0"))
     double RecoveryPerTick = 1.0;
 
-    UPROPERTY(EditDefaultsOnly, Category = "Stats|Stamina", meta = (ClampMin = "0.01"))
+    UPROPERTY(EditDefaultsOnly, Category = "Stats|Stamina",
+        meta = (ClampMin = "0.01"))
     float RecoveryInterval = 0.5f;
 
-    // Runtime state
+    // Character entry state
 private:
     bool bEntryResourcesApplied = false;
 
-    UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, ReplicatedUsing = OnRep_CurrentPrimaryAttributes,
-        Category = "Stats|Primary", meta = (AllowPrivateAccess = "true"))
-    FMHPrimaryAttributeValues CurrentPrimaryAttributes;
+    bool bResourcesInitialized = false;
 
     TOptional<FMHPrimaryAttributeValues> PendingInvestments;
 
-    TMap<EMHEquipmentSlot, TArray<FMHStatModifier>> EquippedModifiers;
+    // Character initialization
+public:
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Stats|Initialization")
+    void InitializePlayerStats();
 
-    bool bVitalityInitialized = false;
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Stats|Initialization")
+    void InitializeEntryResources(const FMHCharacterInGameData& CharacterData);
 
+    // Replicated attributes
+private:
+    UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, ReplicatedUsing = OnRep_CurrentPrimaryAttributes, Category = "Stats|Primary", meta = (AllowPrivateAccess = "true"))
+    FMHPrimaryAttributeValues CurrentPrimaryAttributes;
+
+    // Replicated resources
+private:
     UPROPERTY(ReplicatedUsing = OnRep_Mana)
-    FMHPlayerResource Mana{120.0};
+    FMHPlayerResource Mana{ 100.0 };
 
     UPROPERTY(ReplicatedUsing = OnRep_Stamina)
-    FMHPlayerResource Stamina{100.0};
+    FMHPlayerResource Stamina{ 100.0 };
 
+    // Replication
+public:
+    virtual void GetLifetimeReplicatedProps(
+        TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+    // Replication callbacks
+private:
+    UFUNCTION()
+    void OnRep_CurrentPrimaryAttributes();
+
+    UFUNCTION()
+    void OnRep_Mana();
+
+    UFUNCTION()
+    void OnRep_Stamina();
+
+    // Runtime equipment state
+private:
+    TMap<EMHEquipmentSlot, TArray<FMHStatModifier>> EquippedModifiers;
+
+    bool bEquipmentDirty = false;
+
+    // Runtime stamina state
+private:
     FTimerHandle StaminaTimer;
 
     bool bSprintDraining = false;
 
-    // Lifecycle
-protected:
-    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
-
-    // Queries
+    // Primary attribute queries
 public:
     UFUNCTION(BlueprintPure, Category = "Stats|Primary")
     void GetCurrentPrimaryAttribute(EMHPrimaryAttribute Attribute, int32& AttributeValue) const;
 
+    // Mana queries
+public:
     UFUNCTION(BlueprintPure, Category = "Stats|Mana")
     double GetCurrentMana() const { return Mana.Current; }
 
     UFUNCTION(BlueprintPure, Category = "Stats|Mana")
     double GetMaxMana() const { return Mana.Maximum; }
 
+    // Stamina queries
+public:
     UFUNCTION(BlueprintPure, Category = "Stats|Stamina")
     double GetCurrentStamina() const { return Stamina.Current; }
 
@@ -125,33 +153,42 @@ public:
     UFUNCTION(BlueprintPure, Category = "Stats|Stamina")
     bool HasStaminaAbove(double Required) const;
 
-    // Operations
+    // Primary attribute updates
 public:
-    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Stats")
-    void InitializePlayerStats();
-
-    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Stats|Resources")
-    void InitializeEntryResources(const FMHCharacterInGameData& CharacterData);
-
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Stats|Primary")
     void RecalculatePrimaryAttributes();
 
     void RefreshFromGrowth(UMHGrowthComponent& Growth);
 
+    // Equipment updates
+public:
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Stats|Equipment")
     void UpdateEquipmentModifiers(EMHEquipmentSlot ChangedSlot, const FMHItemInstance& Item);
 
-    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Stats|Vitality")
-    void InitializeVitalityLimits();
+    // Primary attribute calculations
+private:
+    void UpdatePrimaryAttributes(const FMHPrimaryAttributeValues& Investments);
 
-    void ApplyInvestedVitality(int32 InvestedVitality);
+    int32 CalculatePrimaryAttributeWithEquipment(EMHItemStatType Type, int32 BaseValue) const;
 
+    // Equipment stat calculations
+protected:
+    double CalculateEquipmentStat(EMHItemStatType Type, double Base) const override;
+
+    // Resource calculations
+private:
+    void RefreshResourceLimits(bool bFill);
+
+    // Mana operations
+public:
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Stats|Mana")
     void SetCurrentMana(double Value);
 
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Stats|Mana")
     void SetMaxMana(double Value);
 
+    // Stamina operations
+public:
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Stats|Stamina")
     void SetCurrentStamina(double Value);
 
@@ -164,24 +201,42 @@ public:
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Stats|Stamina")
     void RestoreStamina(double Amount);
 
+    // Sprint and recovery
+public:
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Stats|Stamina")
     void StartSprintDrain();
 
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Stats|Stamina")
     void StartStaminaRecovery();
 
-    // Delegates
-public:
-    UPROPERTY(BlueprintAssignable, Category = "Stats|Primary")
-    FMHPrimaryAttributesChanged OnPrimaryAttributesChanged;
+    // Stamina timer callbacks
+private:
+    void DrainSprintTick();
 
-    // Delegate types
+    void RecoverStaminaTick();
+
+    // Native delegate types
 public:
     DECLARE_MULTICAST_DELEGATE_TwoParams(FResourceChanged, double, double);
 
     DECLARE_MULTICAST_DELEGATE(FSprintExhausted);
 
-    // Delegate accessors
+    // Blueprint delegates
+public:
+    UPROPERTY(BlueprintAssignable, Category = "Stats|Primary")
+    FMHPrimaryAttributesChanged OnPrimaryAttributesChanged;
+
+    // Native delegate instances
+private:
+    FResourceChanged ManaChanged;
+
+    FResourceChanged StaminaChanged;
+
+    // Sprint delegates
+public:
+    FSprintExhausted OnSprintExhausted;
+
+    // Native delegate accessors
 public:
     FResourceChanged& OnManaChangedNative()
     {
@@ -193,35 +248,11 @@ public:
         return StaminaChanged;
     }
 
-    // Resource delegate instances
-private:
-    FResourceChanged ManaChanged;
-    FResourceChanged StaminaChanged;
-
-    // Sprint delegate instances
-public:
-    FSprintExhausted OnSprintExhausted;
-
     // Resource notifications
 private:
     void NotifyManaChanged();
+
     void NotifyStaminaChanged();
-
-    // Calculations
-protected:
-    double CalculateEquipmentStat(EMHItemStatType Type, double Base) const override;
-
-    // Internal updates
-private:
-    void UpdatePrimaryAttributes(const FMHPrimaryAttributeValues& Investments);
-
-    void ApplyVitalityLimits(double HealthLimit, double StaminaLimit, bool bFill);
-
-    // Event handlers
-private:
-    void DrainSprintTick();
-
-    void RecoverStaminaTick();
 
     // Blueprint events
 protected:
@@ -230,19 +261,4 @@ protected:
 
     UFUNCTION(BlueprintImplementableEvent, Category = "Stats|Stamina")
     void ReceiveStaminaChanged();
-
-    // Replication
-public:
-    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
-
-    // Replication callbacks
-private:
-    UFUNCTION()
-    void OnRep_CurrentPrimaryAttributes();
-
-    UFUNCTION()
-    void OnRep_Mana();
-
-    UFUNCTION()
-    void OnRep_Stamina();
 };

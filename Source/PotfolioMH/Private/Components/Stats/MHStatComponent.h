@@ -2,7 +2,7 @@
 
 #include "Components/ActorComponent.h"
 #include "Data/Combat/MHDamageKind.h"
-#include "Data/Item/MHItemStatType.h"
+#include "Data/Item/Stat/MHItemStatType.h"
 #include "MHStatComponent.generated.h"
 
 // Health and combat stats shared by player and monster stat components.

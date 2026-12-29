@@ -2,6 +2,7 @@
 
 #include "Components/Growth/MHGrowthComponent.h"
 #include "Player/MHInGamePlayerController.h"
+#include "UI/InGame/Character/MHCharacterStatusWidget.h"
 
 void UMHInGameHUDWidget::NativeConstruct()
 {

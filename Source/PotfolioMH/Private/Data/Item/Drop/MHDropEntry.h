@@ -1,8 +1,8 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "MHDropEntryType.h"
-#include "MHItemDefinition.h"
+#include "Data/Item/Drop/MHDropEntryType.h"
+#include "Data/Item/Core/MHItemDefinition.h"
 #include "MHDropEntry.generated.h"
 
 USTRUCT(BlueprintType)

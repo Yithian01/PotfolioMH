@@ -1,9 +1,9 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "MHItemDefinition.h"
-#include "MHItemQuality.h"
-#include "MHRolledAffix.h"
+#include "Data/Item/Core/MHItemDefinition.h"
+#include "Data/Item/Quality/MHItemQuality.h"
+#include "Data/Item/Affix/MHRolledAffix.h"
 #include "MHItemInstance.generated.h"
 
 USTRUCT(BlueprintType)

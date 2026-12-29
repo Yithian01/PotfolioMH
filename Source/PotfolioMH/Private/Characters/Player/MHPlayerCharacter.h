@@ -8,6 +8,7 @@ class UMHInventoryComponent;
 class UMHEquipmentComponent;
 class UMHCombatComponent;
 class UMHGrowthComponent;
+class AMHInGamePlayerState;
 
 struct FMHCharacterInGameData;
 
@@ -43,7 +44,7 @@ private:
 
     const FMHCharacterInGameData* GetCharacterEntryData() const;
 
-    bool InitializeCharacterData(const FMHCharacterInGameData& CharacterData);
+    bool InitializeCharacterData(AMHInGamePlayerState* InPlayerState, const FMHCharacterInGameData& CharacterData);
 
     // Item definition loading
 private:

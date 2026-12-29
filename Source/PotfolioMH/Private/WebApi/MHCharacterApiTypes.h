@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Data/Character/MHCharacterClass.h"
-#include "Data/Item/MHEquipmentSlot.h"
+#include "Data/Item/Equipment/MHEquipmentSlot.h"
 #include "MHCharacterApiTypes.generated.h"
 
 USTRUCT(BlueprintType)

@@ -1,6 +1,6 @@
 #include "GameSubSystem/MHItemDefinitionSubsystem.h"
 
-#include "Data/Item/MHItemDefinition.h"
+#include "Data/Item/Core/MHItemDefinition.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
 
