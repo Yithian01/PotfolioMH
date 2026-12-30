@@ -109,6 +109,31 @@ void UMHStatComponent::SetHealthLimits(double NewMaxHp, bool bFill)
     }
 }
 
+void UMHStatComponent::SetBaseCombatStats(double PhysicalAttack, double MagicalAttack, double PhysicalDefense, double MagicalDefense)
+{
+    if (!IsValid(GetOwner()) || !GetOwner()->HasAuthority())
+    {
+        return;
+    }
+
+    if (!FMath::IsFinite(PhysicalAttack) ||
+        !FMath::IsFinite(MagicalAttack) ||
+        !FMath::IsFinite(PhysicalDefense) ||
+        !FMath::IsFinite(MagicalDefense))
+    {
+        return;
+    }
+
+    // Set base combat stats
+    AttackPower = FMath::Max(0.0, PhysicalAttack);
+    BaseMagicalAttack = FMath::Max(0.0, MagicalAttack);
+    
+    DefensePower = FMath::Max(0.0, PhysicalDefense);
+    BaseMagicalDefense = FMath::Max(0.0, MagicalDefense);
+
+    RefreshCombatStats();
+}
+
 void UMHStatComponent::SetBasePhysicalAttack(double Value)
 {
     if (GetOwner() && GetOwner()->HasAuthority() && FMath::IsFinite(Value))

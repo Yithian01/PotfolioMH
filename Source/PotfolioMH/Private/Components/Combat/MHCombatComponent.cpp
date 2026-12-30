@@ -1,6 +1,6 @@
 #include "Components/Combat/MHCombatComponent.h"
 #include "Components/Equipment/MHEquipmentComponent.h"
-#include "Components/Stats/MHPlayerStatComponent.h"
+#include "Components/Stats/Player/MHPlayerStatComponent.h"
 #include "Utils/MHComponentUtils.h"
 #include "Data/Combat/MHWeaponBehaviorType.h"
 #include "Data/Combat/MHMeleeBehaviorType.h"
@@ -127,6 +127,7 @@ void UMHCombatComponent::HandleComboTimeout()
 void UMHCombatComponent::CheckCombo()
 {
     AActor* Owner = GetOwner();
+
     if (!IsValid(Owner) || !Owner->HasAuthority())
     {
         return;
@@ -143,7 +144,10 @@ void UMHCombatComponent::CheckCombo()
     }
 
     UWorld* World = GetWorld();
-    if (!World || ComboResetTime <= 0.0)
+
+    if (!World ||
+        !FMath::IsFinite(ComboResetTime) ||
+        ComboResetTime <= 0.0)
     {
         EndCombatAttack();
         return;
@@ -158,21 +162,29 @@ void UMHCombatComponent::CheckCombo()
         SectionName
     );
 
-    if (!IsValid(ComboAttackMontage) || SectionName.IsNone())
+    if (!IsValid(ComboAttackMontage) || !ComboAttackMontage->IsValidSectionName(SectionName))
     {
         EndCombatAttack();
         return;
     }
 
+    // Calculate attack play rate
+    const float PlayRate = GetAttackPlayRate();
+
+    // Calculate combo reset time
+    const float AdjustedComboResetTime = static_cast<float>(ComboResetTime / PlayRate);
+
     PlayingComboCount = CurrentComboCount;
 
-    S2M_PlayComboAttackMontage(ComboAttackMontage, SectionName);
+    // Play attack montage
+    S2M_PlayComboAttackMontage(ComboAttackMontage, SectionName, PlayRate);
 
+    // Start combo timer
     World->GetTimerManager().SetTimer(
         ComboTimerHandle,
         this,
         &UMHCombatComponent::HandleComboTimeout,
-        static_cast<float>(ComboResetTime),
+        AdjustedComboResetTime,
         true
     );
 }
@@ -279,32 +291,41 @@ void UMHCombatComponent::StartDodge(double DodgeDirection)
 
 
 
-void UMHCombatComponent::S2M_PlayComboAttackMontage_Implementation(UAnimMontage* AttackMontage, FName SectionName)
+void UMHCombatComponent::S2M_PlayComboAttackMontage_Implementation(UAnimMontage* AttackMontage, FName SectionName, float PlayRate)
 {
     if (!IsValid(AttackMontage) || !AttackMontage->IsValidSectionName(SectionName))
     {
         return;
     }
 
+    if (!FMath::IsFinite(PlayRate) || PlayRate <= 0.0f)
+    {
+        return;
+    }
+
     ACharacter* Player = GetOrCreatePlayer();
+
     if (!IsValid(Player))
     {
         return;
     }
 
     USkeletalMeshComponent* Mesh = Player->GetMesh();
+
     if (!IsValid(Mesh))
     {
         return;
     }
 
     UAnimInstance* AnimInstance = Mesh->GetAnimInstance();
+
     if (!IsValid(AnimInstance))
     {
         return;
     }
 
-    const float PlayLength = AnimInstance->Montage_Play(AttackMontage);
+    // Apply attack speed
+    const float PlayLength = AnimInstance->Montage_Play(AttackMontage, PlayRate);
 
     if (PlayLength <= 0.0f)
     {
@@ -313,6 +334,7 @@ void UMHCombatComponent::S2M_PlayComboAttackMontage_Implementation(UAnimMontage*
 
     AnimInstance->Montage_JumpToSection(SectionName, AttackMontage);
 
+    // Server only
     if (!Player->HasAuthority())
     {
         return;
@@ -549,6 +571,26 @@ void UMHCombatComponent::RefreshComboSettings()
     bCanComboAttack = true;
     MaxComboCount = MeleeWeaponData->MaxComboCount;
     ComboResetTime = MeleeWeaponData->ComboResetTime;
+}
+
+// Attack speed queries
+float UMHCombatComponent::GetAttackPlayRate()
+{
+    const UMHPlayerStatComponent* StatComponent = GetOrCreateStatComponent();
+
+    if (!IsValid(StatComponent))
+    {
+        return 1.0f;
+    }
+
+    const double AttackSpeedMultiplier = StatComponent->GetAttackSpeedMultiplier();
+
+    if (!FMath::IsFinite(AttackSpeedMultiplier) || AttackSpeedMultiplier <= 0.0)
+    {
+        return 1.0;
+    }
+
+    return static_cast<float>(AttackSpeedMultiplier);
 }
 
 

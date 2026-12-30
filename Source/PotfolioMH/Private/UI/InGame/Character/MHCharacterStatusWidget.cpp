@@ -1,7 +1,7 @@
 ﻿#include "UI/InGame/Character/MHCharacterStatusWidget.h"
 
 #include "Components/Growth/MHGrowthComponent.h"
-#include "Components/Stats/MHPlayerStatComponent.h"
+#include "Components/Stats/Player/MHPlayerStatComponent.h"
 #include "GameFramework/Pawn.h"
 #include "Player/MHInGamePlayerController.h"
 #include "Data/Character/MHPrimaryAttribute.h"
@@ -189,6 +189,22 @@ void UMHCharacterStatusWidget::BindPlayerStatComponent(APawn* NewPawn)
 			this,
 			&ThisClass::RefreshCombatStats
 		);
+
+		BoundPlayerStat->OnAttackSpeedChangedNative().AddUObject(
+			this,
+			&ThisClass::RefreshAttackSpeed
+		);
+
+		BoundPlayerStat->OnMoveSpeedChangedNative().AddUObject(
+			this,
+			&ThisClass::RefreshMoveSpeed
+		);
+
+		BoundPlayerStat->OnCastSpeedChangedNative().AddUObject(
+			this,
+			&ThisClass::RefreshCastSpeed
+		);
+
 	}
 
 	RefreshResources();
@@ -196,6 +212,8 @@ void UMHCharacterStatusWidget::BindPlayerStatComponent(APawn* NewPawn)
 	RefreshPrimaryAttributes();
 
 	RefreshCombatStats();
+
+	RefreshSpeedStats();
 }
 
 void UMHCharacterStatusWidget::UnbindPlayerState()
@@ -238,6 +256,12 @@ void UMHCharacterStatusWidget::UnbindPlayerStatComponent()
 		);
 
 		BoundPlayerStat->OnCombatStatsChanged().RemoveAll(this);
+
+		BoundPlayerStat->OnAttackSpeedChangedNative().RemoveAll(this);
+
+		BoundPlayerStat->OnMoveSpeedChangedNative().RemoveAll(this);
+
+		BoundPlayerStat->OnCastSpeedChangedNative().RemoveAll(this);
 	}
 
 	BoundPlayerStat.Reset();
@@ -573,6 +597,54 @@ void UMHCharacterStatusWidget::RefreshCombatStats()
 	Value_MagicDefense->SetText(
 		FText::AsNumber(FMath::RoundToInt64(MagicDefense))
 	);
+}
+
+void UMHCharacterStatusWidget::RefreshSpeedStats()
+{
+	if (!BoundPlayerStat.IsValid())
+	{
+		Value_AttackSpeed->SetText(FText::GetEmpty());
+		Value_MoveSpeed->SetText(FText::GetEmpty());
+		Value_CastSpeed->SetText(FText::GetEmpty());
+
+		return;
+	}
+
+	RefreshAttackSpeed(BoundPlayerStat->GetAttackSpeedMultiplier());
+
+	RefreshMoveSpeed(BoundPlayerStat->GetMoveSpeedMultiplier());
+
+	RefreshCastSpeed(BoundPlayerStat->GetCastSpeedMultiplier());
+}
+
+void UMHCharacterStatusWidget::RefreshAttackSpeed(double Multiplier)
+{
+	UpdateSpeedDisplay(Value_AttackSpeed, Multiplier);
+}
+
+void UMHCharacterStatusWidget::RefreshMoveSpeed(double Multiplier)
+{
+	UpdateSpeedDisplay(Value_MoveSpeed, Multiplier);
+}
+
+void UMHCharacterStatusWidget::RefreshCastSpeed(double Multiplier)
+{
+	UpdateSpeedDisplay(Value_CastSpeed, Multiplier);
+}
+
+void UMHCharacterStatusWidget::UpdateSpeedDisplay(UTextBlock* ValueText, double Multiplier)
+{
+	if (!IsValid(ValueText))
+	{
+		return;
+	}
+
+	FNumberFormattingOptions FormatOptions;
+
+	FormatOptions.SetMinimumFractionalDigits(0);
+	FormatOptions.SetMaximumFractionalDigits(1);
+	
+	ValueText->SetText(FText::AsPercent(Multiplier, &FormatOptions));
 }
 
 void UMHCharacterStatusWidget::RequestAllocateAttribute(EMHPrimaryAttribute Attribute)

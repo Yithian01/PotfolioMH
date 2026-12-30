@@ -125,6 +125,15 @@ protected:
         meta = (BlueprintProtected = "true"))
     void SetHealthLimits(double NewMaxHp, bool bFill);
 
+    // Base combat stat initialization
+protected:
+    void SetBaseCombatStats(
+        double PhysicalAttack,
+        double MagicalAttack,
+        double PhysicalDefense,
+        double MagicalDefense
+    );
+
     // Internal updates
 private:
     UFUNCTION(BlueprintSetter)

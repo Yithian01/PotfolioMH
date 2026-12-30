@@ -1,7 +1,7 @@
 ﻿#include "Components/Growth/MHGrowthComponent.h"
 
 #include "Algo/BinarySearch.h"
-#include "Components/Stats/MHPlayerStatComponent.h"
+#include "Components/Stats/Player/MHPlayerStatComponent.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerState.h"
 #include "Curves/CurveFloat.h"

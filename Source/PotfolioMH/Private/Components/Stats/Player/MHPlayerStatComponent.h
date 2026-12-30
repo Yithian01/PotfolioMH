@@ -101,6 +101,17 @@ private:
     UPROPERTY(ReplicatedUsing = OnRep_Stamina)
     FMHPlayerResource Stamina{ 100.0 };
 
+    // Replicated speed multipliers
+private:
+    UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, ReplicatedUsing = OnRep_AttackSpeedMultiplier, Category = "Stats|Speed", meta = (AllowPrivateAccess = "true"))
+    double AttackSpeedMultiplier = 1.0;
+
+    UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, ReplicatedUsing = OnRep_MoveSpeedMultiplier, Category = "Stats|Speed", meta = (AllowPrivateAccess = "true"))
+    double MoveSpeedMultiplier = 1.0;
+
+    UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, ReplicatedUsing = OnRep_CastSpeedMultiplier, Category = "Stats|Speed", meta = (AllowPrivateAccess = "true"))
+    double CastSpeedMultiplier = 1.0;
+
     // Replication
 public:
     virtual void GetLifetimeReplicatedProps(
@@ -117,9 +128,22 @@ private:
     UFUNCTION()
     void OnRep_Stamina();
 
+    // Speed replication callbacks
+private:
+    UFUNCTION()
+    void OnRep_AttackSpeedMultiplier();
+
+    UFUNCTION()
+    void OnRep_MoveSpeedMultiplier();
+
+    UFUNCTION()
+    void OnRep_CastSpeedMultiplier();
+
     // Runtime equipment state
 private:
     TMap<EMHEquipmentSlot, TArray<FMHStatModifier>> EquippedModifiers;
+
+    TMap<EMHEquipmentSlot, double> WeaponBaseAttackSpeeds;
 
     bool bEquipmentDirty = false;
 
@@ -153,6 +177,26 @@ public:
     UFUNCTION(BlueprintPure, Category = "Stats|Stamina")
     bool HasStaminaAbove(double Required) const;
 
+    // Speed queries
+public:
+    UFUNCTION(BlueprintPure, Category = "Stats|Speed")
+    double GetAttackSpeedMultiplier() const
+    {
+        return AttackSpeedMultiplier;
+    }
+
+    UFUNCTION(BlueprintPure, Category = "Stats|Speed")
+    double GetMoveSpeedMultiplier() const
+    {
+        return MoveSpeedMultiplier;
+    }
+
+    UFUNCTION(BlueprintPure, Category = "Stats|Speed")
+    double GetCastSpeedMultiplier() const
+    {
+        return CastSpeedMultiplier;
+    }
+
     // Primary attribute updates
 public:
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Stats|Primary")
@@ -171,6 +215,12 @@ private:
 
     int32 CalculatePrimaryAttributeWithEquipment(EMHItemStatType Type, int32 BaseValue) const;
 
+    // Equipment stat queries
+private:
+    double GetWeaponBaseAttackSpeed() const;
+    
+    double GetEquipmentBonusPercent(EMHItemStatType Type) const;
+
     // Equipment stat calculations
 protected:
     double CalculateEquipmentStat(EMHItemStatType Type, double Base) const override;
@@ -178,6 +228,10 @@ protected:
     // Resource calculations
 private:
     void RefreshResourceLimits(bool bFill);
+
+    // Speed calculations
+private:
+    void RefreshSpeedStats();
 
     // Mana operations
 public:
@@ -221,6 +275,8 @@ public:
 
     DECLARE_MULTICAST_DELEGATE(FSprintExhausted);
 
+    DECLARE_MULTICAST_DELEGATE_OneParam(FSpeedChanged, double);
+
     // Blueprint delegates
 public:
     UPROPERTY(BlueprintAssignable, Category = "Stats|Primary")
@@ -231,6 +287,14 @@ private:
     FResourceChanged ManaChanged;
 
     FResourceChanged StaminaChanged;
+
+    // Speed delegate instances
+private:
+    FSpeedChanged AttackSpeedChanged;
+
+    FSpeedChanged MoveSpeedChanged;
+
+    FSpeedChanged CastSpeedChanged;
 
     // Sprint delegates
 public:
@@ -248,11 +312,36 @@ public:
         return StaminaChanged;
     }
 
+    // Speed delegate accessors
+public:
+    FSpeedChanged& OnAttackSpeedChangedNative()
+    {
+        return AttackSpeedChanged;
+    }
+
+    FSpeedChanged& OnMoveSpeedChangedNative()
+    {
+        return MoveSpeedChanged;
+    }
+
+    FSpeedChanged& OnCastSpeedChangedNative()
+    {
+        return CastSpeedChanged;
+    }
+
     // Resource notifications
 private:
     void NotifyManaChanged();
 
     void NotifyStaminaChanged();
+
+    // Speed notifications
+private:
+    void NotifyAttackSpeedChanged();
+
+    void NotifyMoveSpeedChanged();
+
+    void NotifyCastSpeedChanged();
 
     // Blueprint events
 protected:

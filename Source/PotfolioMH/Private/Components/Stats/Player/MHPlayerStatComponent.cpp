@@ -1,4 +1,4 @@
-﻿#include "Components/Stats/MHPlayerStatComponent.h"
+﻿#include "Components/Stats/Player/MHPlayerStatComponent.h"
 
 #include "Components/Growth/MHGrowthComponent.h"
 #include "GameFramework/PlayerState.h"
@@ -116,9 +116,20 @@ void UMHPlayerStatComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
+    // Primary attributes
     DOREPLIFETIME_CONDITION(UMHPlayerStatComponent, CurrentPrimaryAttributes, COND_OwnerOnly);
+
+    // Resources
     DOREPLIFETIME_CONDITION(UMHPlayerStatComponent, Mana, COND_OwnerOnly);
+
     DOREPLIFETIME_CONDITION(UMHPlayerStatComponent, Stamina, COND_OwnerOnly);
+
+    // Speed multipliers
+    DOREPLIFETIME_CONDITION(UMHPlayerStatComponent, AttackSpeedMultiplier, COND_OwnerOnly);
+
+    DOREPLIFETIME(UMHPlayerStatComponent, MoveSpeedMultiplier);
+
+    DOREPLIFETIME_CONDITION(UMHPlayerStatComponent, CastSpeedMultiplier, COND_OwnerOnly);
 }
 
 // Replication callbacks
@@ -136,6 +147,21 @@ void UMHPlayerStatComponent::OnRep_Mana()
 void UMHPlayerStatComponent::OnRep_Stamina()
 {
     NotifyStaminaChanged();
+}
+
+void UMHPlayerStatComponent::OnRep_AttackSpeedMultiplier()
+{
+    NotifyAttackSpeedChanged();
+}
+
+void UMHPlayerStatComponent::OnRep_MoveSpeedMultiplier()
+{
+    NotifyMoveSpeedChanged();
+}
+
+void UMHPlayerStatComponent::OnRep_CastSpeedMultiplier()
+{
+    NotifyCastSpeedChanged();
 }
 
 // Primary attribute queries
@@ -224,22 +250,72 @@ void UMHPlayerStatComponent::UpdateEquipmentModifiers(EMHEquipmentSlot ChangedSl
         return;
     }
 
+    // Remove previous equipment data
     EquippedModifiers.Remove(ChangedSlot);
-    if (Item.ItemDefinition)
+    WeaponBaseAttackSpeeds.Remove(ChangedSlot);
+
+    if (IsValid(Item.ItemDefinition.Get()))
     {
-        auto& Modifiers = EquippedModifiers.Add(ChangedSlot);
+        TArray<FMHStatModifier>& Modifiers = EquippedModifiers.Add(ChangedSlot);
+
         FDataTableRowHandle BaseRow;
         UMHWeaponData* Weapon = nullptr;
+
         Item.ItemDefinition->GetMeleeEquipmentStats(BaseRow, Weapon);
+
+        const bool bIsWeaponSlot =
+            ChangedSlot == EMHEquipmentSlot::RightWeapon ||
+            ChangedSlot == EMHEquipmentSlot::LeftWeapon;
+            
+        //Collect equipment base stats
         if (!BaseRow.IsNull())
         {
-            if (const auto* Row = BaseRow.GetRow<FMHEquipmentBaseRow>(TEXT("Equipment stats")))
-                Modifiers.Append(Row->BaseStats);
+            const FMHEquipmentBaseRow* Row = BaseRow.GetRow<FMHEquipmentBaseRow>(TEXT("Equipment stats"));
+        
+            if (Row)
+            {
+                for (const FMHStatModifier& Modifier : Row->BaseStats)
+                {
+                    if (bIsWeaponSlot &&
+                        Modifier.StatType == EMHItemStatType::AttackSpeed &&
+                        Modifier.Operation == EMHStatModifierOp::Flat)
+                    {
+                        if (FMath::IsFinite(Modifier.Value) && Modifier.Value > 0.0)
+                        {
+                            WeaponBaseAttackSpeeds.Add(ChangedSlot, Modifier.Value);
+                        }
+                        continue;
+                    }
+
+                    Modifiers.Add(Modifier);
+                }
+            }
         }
+
+        // Fallback to weapon data
+        if (bIsWeaponSlot && !WeaponBaseAttackSpeeds.Contains(ChangedSlot))
+        {
+            double BaseSpeed = 1.0;
+
+            if (IsValid(Weapon) &&
+                FMath::IsFinite(Weapon->BaseAttackSpeed) &&
+                Weapon->BaseAttackSpeed > 0.0)
+            {
+                BaseSpeed = Weapon->BaseAttackSpeed;
+            }
+
+            WeaponBaseAttackSpeeds.Add(ChangedSlot, BaseSpeed);
+        }
+
+        // Collect rolled affixes
         for (const FMHRolledAffix& Affix : Item.RolledAffixes)
+        {
             Modifiers.Append(Affix.Modifiers);
+        }
     }
+
     bEquipmentDirty = true;
+
     RecalculatePrimaryAttributes();
 }
 
@@ -275,6 +351,7 @@ void UMHPlayerStatComponent::UpdatePrimaryAttributes(const FMHPrimaryAttributeVa
 
     RefreshCombatStats();
     RefreshResourceLimits(bFill);
+    RefreshSpeedStats();
 
     if (bPrimaryChanged)
     {
@@ -292,6 +369,56 @@ int32 UMHPlayerStatComponent::CalculatePrimaryAttributeWithEquipment(EMHItemStat
     }
 
     return FMath::FloorToInt(FMath::Clamp(Value, 0.0, static_cast<double>(MAX_int32)));
+}
+
+// Equipment stat queries
+double UMHPlayerStatComponent::GetWeaponBaseAttackSpeed() const
+{
+    const double* RightWeaponSpeed = WeaponBaseAttackSpeeds.Find(EMHEquipmentSlot::RightWeapon);
+
+    if (RightWeaponSpeed)
+    {
+        return *RightWeaponSpeed;
+    }
+
+    const double* LeftWeaponSpeed = WeaponBaseAttackSpeeds.Find(EMHEquipmentSlot::LeftWeapon);
+
+    if (LeftWeaponSpeed)
+    {
+        return *LeftWeaponSpeed;
+    }
+
+    return 1.0;
+}
+
+double UMHPlayerStatComponent::GetEquipmentBonusPercent(EMHItemStatType Type) const
+{
+    double TotalPercent = 0.0;
+
+    for (const auto& Slot : EquippedModifiers)
+    {
+        for (const FMHStatModifier& Modifier : Slot.Value)
+        {
+            if (Modifier.StatType != Type)
+            {
+                continue;
+            }
+
+            if (Modifier.Operation != EMHStatModifierOp::AddPercent)
+            {
+                continue;
+            }
+
+            if (!FMath::IsFinite(Modifier.Value))
+            {
+                continue;
+            }
+
+            TotalPercent += Modifier.Value;
+        }
+    }
+
+    return TotalPercent;
 }
 
 // Equipment stat calculations
@@ -364,6 +491,79 @@ void UMHPlayerStatComponent::RefreshResourceLimits(bool bFill)
     {
         NotifyStaminaChanged();
     }
+}
+
+void UMHPlayerStatComponent::RefreshSpeedStats()
+{
+    if (!GetOwner() || !GetOwner()->HasAuthority())
+    {
+        return;
+    }
+
+    // Weapon base attack speed
+    const double WeaponBaseSpeed = GetWeaponBaseAttackSpeed();
+
+    // Equipment speed bonuses
+    const double AttackBonusPercent = GetEquipmentBonusPercent(EMHItemStatType::AttackSpeed);
+
+    const double MoveBonusPercent = GetEquipmentBonusPercent(EMHItemStatType::MoveSpeed);
+
+    const double CastBonusPercent = GetEquipmentBonusPercent(EMHItemStatType::CastSpeed);
+
+    // Calculate final speed multipliers
+    const double NewAttackSpeed = AttributeScaling.CalculateAttackSpeedMultiplier(CurrentPrimaryAttributes, WeaponBaseSpeed, AttackBonusPercent);
+
+    const double NewMoveSpeed = AttributeScaling.CalculateMoveSpeedMultiplier(CurrentPrimaryAttributes, MoveBonusPercent);
+
+    const double NewCastSpeed = AttributeScaling.CalculateCastSpeedMultiplier(CurrentPrimaryAttributes, CastBonusPercent);
+
+    // Check speed changes
+    const bool bAttackSpeedChanged = !FMath::IsNearlyEqual(AttackSpeedMultiplier, NewAttackSpeed);
+
+    const bool bMoveSpeedChanged = !FMath::IsNearlyEqual(MoveSpeedMultiplier, NewMoveSpeed);
+
+    const bool bCastSpeedChanged = !FMath::IsNearlyEqual(CastSpeedMultiplier, NewCastSpeed);
+
+    if (!bAttackSpeedChanged &&
+        !bMoveSpeedChanged &&
+        !bCastSpeedChanged)
+    {
+        return;
+    }
+
+    // Update speed multipliers
+    if (bAttackSpeedChanged)
+    {
+        AttackSpeedMultiplier = NewAttackSpeed;
+    }
+
+    if (bMoveSpeedChanged)
+    {
+        MoveSpeedMultiplier = NewMoveSpeed;
+    }
+
+    if (bCastSpeedChanged)
+    {
+        CastSpeedMultiplier = NewCastSpeed;
+    }
+
+    // Notify server-side listeners
+    if (bAttackSpeedChanged)
+    {
+        NotifyAttackSpeedChanged();
+    }
+
+    if (bMoveSpeedChanged)
+    {
+        NotifyMoveSpeedChanged();
+    }
+
+    if (bCastSpeedChanged)
+    {
+        NotifyCastSpeedChanged();
+    }
+
+    GetOwner()->ForceNetUpdate();
 }
 
 // Mana operations
@@ -501,4 +701,19 @@ void UMHPlayerStatComponent::NotifyStaminaChanged()
     StaminaChanged.Broadcast(Stamina.Current, Stamina.Maximum);
 
     ReceiveStaminaChanged();
+}
+
+void UMHPlayerStatComponent::NotifyAttackSpeedChanged()
+{
+    AttackSpeedChanged.Broadcast(AttackSpeedMultiplier);
+}
+
+void UMHPlayerStatComponent::NotifyMoveSpeedChanged()
+{
+    MoveSpeedChanged.Broadcast(MoveSpeedMultiplier);
+}
+
+void UMHPlayerStatComponent::NotifyCastSpeedChanged()
+{
+    CastSpeedChanged.Broadcast(CastSpeedMultiplier);
 }

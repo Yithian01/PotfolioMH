@@ -1,6 +1,6 @@
 #include "Components/Equipment/MHEquipmentComponent.h"
 #include "Components/Inventory/MHInventoryComponent.h"
-#include "Components/Stats/MHPlayerStatComponent.h"
+#include "Components/Stats/Player/MHPlayerStatComponent.h"
 #include "Utils/MHComponentUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/Actor.h"

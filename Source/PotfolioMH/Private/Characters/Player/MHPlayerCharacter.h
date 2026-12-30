@@ -134,6 +134,10 @@ protected:
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Character|Action|Movement", meta = (BlueprintProtected = "true"))
     void ChangeMaxWalkSpeed(bool bNewIsRun);
 
+    // Movement speed calculation
+private:
+    void RefreshMovementSpeed();
+
     // Running replication
 private:
     UFUNCTION()
@@ -182,6 +186,10 @@ protected:
     // Stamina event handlers
 private:
     void HandleSprintExhausted();
+
+    // Movement speed event handlers
+private:
+    void HandleMoveSpeedChanged(double NewMultiplier);
 
     // Damage processing
 protected:

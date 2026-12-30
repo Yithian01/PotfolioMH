@@ -8,7 +8,7 @@
 
 #include "Utils/MHComponentUtils.h"
 
-#include "Components/Stats/MHPlayerStatComponent.h"
+#include "Components/Stats/Player/MHPlayerStatComponent.h"
 #include "Components/Inventory/MHInventoryComponent.h"
 #include "Components/Equipment/MHEquipmentComponent.h"
 #include "Components/Combat/MHCombatComponent.h"
@@ -376,8 +376,20 @@ void AMHPlayerCharacter::BeginPlay()
 {
     Super::BeginPlay();
 
-    OnRep_IsRun();
+    UMHPlayerStatComponent* StatComponent = GetOrCreatePlayerStatComponent();
 
+    // Bind movement speed on server and clients
+    if (IsValid(StatComponent))
+    {
+        StatComponent->OnMoveSpeedChangedNative().AddUObject(
+            this,
+            &AMHPlayerCharacter::HandleMoveSpeedChanged);
+    }
+
+    // Apply inital movement speed
+    RefreshMovementSpeed();
+    
+    // Server only
     if (!HasAuthority())
     {
         return;
@@ -388,19 +400,25 @@ void AMHPlayerCharacter::BeginPlay()
         InitializeCharacter();
     }
 
-    UMHPlayerStatComponent* StatComponent = GetOrCreatePlayerStatComponent();
-
-    if (!IsValid(StatComponent))
+    // Bind stamina exhaustion on server
+    if (IsValid(StatComponent))
     {
-        return;
+        StatComponent->OnSprintExhausted.AddUObject(
+            this,
+            &AMHPlayerCharacter::HandleSprintExhausted);
     }
-
-    StatComponent->OnSprintExhausted.AddUObject(this, &AMHPlayerCharacter::HandleSprintExhausted);
 }
 
 void AMHPlayerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
     UnbindItemDefinitionsLoaded();
+
+    if (IsValid(PlayerStatComponentRef))
+    {
+        PlayerStatComponentRef->OnMoveSpeedChangedNative().RemoveAll(this);
+
+        PlayerStatComponentRef->OnSprintExhausted.RemoveAll(this);
+    }
 
     Super::EndPlay(EndPlayReason);
 }
@@ -462,7 +480,6 @@ void AMHPlayerCharacter::EnableControlYaw(bool bIsEnable)
 
     OnRep_PlayerControllerRotationYaw();
 }
-
 
 // Movement replication
 void AMHPlayerCharacter::OnRep_bIsEnableMovement()
@@ -548,29 +565,50 @@ void AMHPlayerCharacter::ChangeMaxWalkSpeed(bool bNewIsRun)
         return;
     }
 
+    if (bIsRun == bNewIsRun)
+    {
+        return;
+    }
+
     bIsRun = bNewIsRun;
 
-    OnRep_IsRun();
+    RefreshMovementSpeed();
+
+    ForceNetUpdate();
 }
 
-// Running replication
-void AMHPlayerCharacter::OnRep_IsRun()
+void AMHPlayerCharacter::RefreshMovementSpeed()
 {
     UCharacterMovementComponent* Movement = GetCharacterMovement();
-
+    
     if (!IsValid(Movement))
     {
         return;
     }
 
+    double MoveSpeedMultiplier = 1.0;
+        
+    const UMHPlayerStatComponent* StatComponent = GetOrCreatePlayerStatComponent();
+
+    if (IsValid(StatComponent))
+    {
+        MoveSpeedMultiplier = StatComponent->GetMoveSpeedMultiplier();
+    }
+
+    float BaseSpeed = WalkSpeed;
+
     if (bIsRun)
     {
-        Movement->MaxWalkSpeed = RunSpeed;
+        BaseSpeed = RunSpeed;
     }
-    else
-    {
-        Movement->MaxWalkSpeed = WalkSpeed;
-    }
+
+    Movement->MaxWalkSpeed = static_cast<float>(BaseSpeed * MoveSpeedMultiplier);
+}
+
+// Running replication
+void AMHPlayerCharacter::OnRep_IsRun()
+{
+    RefreshMovementSpeed();
 }
 
 // Character component access
@@ -659,6 +697,12 @@ void AMHPlayerCharacter::C2S_PlayerRun_Implementation(bool bNewIsRun)
 void AMHPlayerCharacter::HandleSprintExhausted()
 {
     ChangeMaxWalkSpeed(false);
+}
+
+// Movement speed event handlers
+void AMHPlayerCharacter::HandleMoveSpeedChanged(double /*NewMultiplier*/)
+{
+    RefreshMovementSpeed();
 }
 
 // Damage processing

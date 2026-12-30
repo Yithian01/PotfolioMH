@@ -106,6 +106,17 @@ private:
     UPROPERTY(meta = (BindWidget))
     TObjectPtr<UTextBlock> Value_MagicDefense;
 
+    // Speed stats
+private:
+    UPROPERTY(meta = (BindWidget))
+    TObjectPtr<UTextBlock> Value_AttackSpeed;
+
+    UPROPERTY(meta = (BindWidget))
+    TObjectPtr<UTextBlock> Value_MoveSpeed;
+
+    UPROPERTY(meta = (BindWidget))
+    TObjectPtr<UTextBlock> Value_CastSpeed;
+
     // Runtime references
 private:
     TWeakObjectPtr<AMHInGamePlayerController> BoundController;
@@ -189,6 +200,18 @@ private:
     // Combat stat UI updates
 private:
     void RefreshCombatStats();
+
+    // Speed display
+private:
+    void RefreshSpeedStats();
+
+    void RefreshAttackSpeed(double Multiplier);
+
+    void RefreshMoveSpeed(double Multiplier);
+
+    void RefreshCastSpeed(double Multiplier);
+
+    void UpdateSpeedDisplay(UTextBlock* ValueText, double Multiplier);
 
     // Attribute allocation
 private:

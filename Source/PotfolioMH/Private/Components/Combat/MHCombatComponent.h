@@ -81,6 +81,10 @@ public:
 private:
     void RefreshComboSettings();
 
+    // Attack speed queries
+private:
+    float GetAttackPlayRate();
+
     // Combo timer
 protected:
     UPROPERTY(Transient, BlueprintReadWrite, Category = "Combat|Combo|Timer", meta = (BlueprintProtected = "true"))
@@ -155,9 +159,9 @@ public:
     // Combo montage RPC
 protected:
     UFUNCTION(NetMulticast, Reliable, BlueprintCallable, Category = "Combat|RPC|Combo", meta = (BlueprintProtected = "true"))
-    void S2M_PlayComboAttackMontage(UAnimMontage* AttackMontage, FName SectionName);
+    void S2M_PlayComboAttackMontage(UAnimMontage* AttackMontage, FName SectionName, float PlayRate);
 
-    virtual void S2M_PlayComboAttackMontage_Implementation(UAnimMontage* AttackMontage, FName SectionName);
+    virtual void S2M_PlayComboAttackMontage_Implementation(UAnimMontage* AttackMontage, FName SectionName, float PlayRate);
 
     virtual void C2S_HandleStartDodge_Implementation(double DodgeDirection);
 
