@@ -49,18 +49,28 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Monster|Stats", meta = (ClampMin = "0.0"))
     double MagicDefense = 0.0;
 
-    // Movement, attack playback and targeting
+    // Movement settings
 public:
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Monster|Behavior", meta = (ClampMin = "0.0", Units = "cm/s"))
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Monster|Movement", meta = (ClampMin = "0.0", Units = "cm/s"))
     double MoveSpeed = 300.0;
 
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Monster|Behavior", meta = (ClampMin = "0.01"))
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Monster|Movement", meta = (ClampMin = "0.0", Units = "cm/s"))
+    double ChaseSpeed = 550.0;
+
+    // Attack settings
+public:
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Monster|Attack", meta = (ClampMin = "0.01"))
     double AttackSpeed = 1.0;
 
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Monster|Behavior", meta = (ClampMin = "0.0", Units = "cm"))
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Monster|Attack", meta = (ClampMin = "0.1", Units = "s"))
+    double AttackCooldown = 2.0;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Monster|Attack", meta = (ClampMin = "0.0", Units = "cm"))
     double AttackRange = 150.0;
 
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Monster|Behavior", meta = (ClampMin = "0.0", Units = "cm"))
+    // Detection settings
+public:
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Monster|Detection", meta = (ClampMin = "0.0", Units = "cm"))
     double DetectionRange = 1000.0;
 
     // Kill rewards

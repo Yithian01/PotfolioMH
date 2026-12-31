@@ -19,7 +19,7 @@ bool UMHAN_MonsterAttack::GetAttackTraceRange(
     OutEnd = FVector::ZeroVector;
     OutRadius = 0.0;
 
-    if (!IsValid(MeshComp))
+    if (!IsValid(MeshComp) || !IsValid(Attacker))
     {
         return false;
     }
@@ -34,8 +34,8 @@ bool UMHAN_MonsterAttack::GetAttackTraceRange(
         return false;
     }
 
-    OutStart = MeshComp->GetComponentLocation();
-    OutEnd = OutStart + MeshComp->GetRightVector() * AttackDistance;
+    OutStart = Attacker->GetActorLocation();
+    OutEnd = OutStart + Attacker->GetActorForwardVector() * AttackDistance;
     OutRadius = AttackRadius;
 
     return true;

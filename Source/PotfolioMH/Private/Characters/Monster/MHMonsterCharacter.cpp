@@ -4,6 +4,9 @@
 #include "Data/Monster/MHMonsterDefinitionRow.h"
 #include "Data/Monster/MHMonsterGradeRow.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Animation/AnimMontage.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "TimerManager.h"
 #include "Net/UnrealNetwork.h"
 
 // Lifecycle
@@ -169,6 +172,155 @@ bool AMHMonsterCharacter::InitializeMonsterIdentity (EMHMonsterType InMonsterTyp
     return true;
 }
 
+// Attack execution
+bool AMHMonsterCharacter::TryStartAttack()
+{
+    // Validate server authority
+    if (!HasAuthority() || GetNetMode() == NM_Client)
+    {
+        return false;
+    }
+
+    // Validate attack state
+    if (!CanAttack() || bIsDead)
+    {
+        return false;
+    }
+
+    // Validate attack montage
+    if (!IsValid(AttackMontage) || AttackSectionCount <= 0)
+    {
+        return false;
+    }
+
+    // Validate monster stats
+    UMHMonsterStatComponent* MonsterStat =
+        GetOrCreateMonsterStatComponent();
+
+    if (!IsValid(MonsterStat) ||
+        !MonsterStat->IsMonsterStatsInitialized() ||
+        MonsterStat->GetCurrentHp() <= 0.0)
+    {
+        return false;
+    }
+
+    // Get attack behavior
+    const float AttackCooldown =
+        static_cast<float>(MonsterStat->GetAttackCooldown());
+
+    const float PlayRate =
+        static_cast<float>(MonsterStat->GetAttackSpeed());
+
+    // Validate attack behavior
+    if (!FMath::IsFinite(AttackCooldown) || AttackCooldown <= 0.0f ||
+        !FMath::IsFinite(PlayRate) || PlayRate <= 0.0f)
+    {
+        return false;
+    }
+
+    // Select attack section
+    const int32 SectionIndex =
+        FMath::RandHelper(AttackSectionCount);
+
+    const FName SectionName(
+        *FString::Printf(TEXT("Attack_%d"), SectionIndex));
+
+    if (AttackMontage->GetSectionIndex(SectionName) == INDEX_NONE)
+    {
+        return false;
+    }
+
+    // Update attack state
+    bIsEnableAttack = false;
+    ChangeCombatModeSpeed(true);
+
+    // Play attack montage
+    S2M_PlayAttack(SectionName, PlayRate);
+
+    // Schedule next attack
+    GetWorldTimerManager().SetTimer(
+        AttackTimerHandle,
+        this,
+        &AMHMonsterCharacter::EnableAttack,
+        AttackCooldown,
+        false
+    );
+
+    return true;
+}
+
+// Attack multicast RPC
+void AMHMonsterCharacter::S2M_PlayAttack_Implementation(FName SectionName, float PlayRate)
+{
+    // Validate attack montage
+    if (!IsValid(AttackMontage))
+    {
+        return;
+    }
+
+    // Validate attack section
+    if (SectionName.IsNone())
+    {
+        return;
+    }
+
+    // Validate attack speed
+    if (!FMath::IsFinite(PlayRate) || PlayRate <= 0.0f)
+    {
+        return;
+    }
+
+    // Play attack montage
+    PlayAnimMontage(
+        AttackMontage,
+        PlayRate,
+        SectionName);
+}
+
+// Combat movement
+void AMHMonsterCharacter::ChangeCombatModeSpeed(bool bCombatMode)
+{
+    if (!HasAuthority() || GetNetMode() == NM_Client)
+    {
+        return;
+    }
+
+    if (bIsDead)
+    {
+        return;
+    }
+
+    // Validate monster stats
+    UMHMonsterStatComponent* MonsterStat = GetOrCreateMonsterStatComponent();
+
+    if (!IsValid(MonsterStat) || !MonsterStat->IsMonsterStatsInitialized())
+    {
+        return;
+    }
+
+    // Validate movement component
+    UCharacterMovementComponent* Movement = GetCharacterMovement();
+
+    if (!IsValid(Movement))
+    {
+        return;
+    }
+
+    // Select movement speed
+    double MovementSpeed = MonsterStat->GetMoveSpeed();
+
+    if (bCombatMode)
+    {
+        MovementSpeed = MonsterStat->GetChaseSpeed();
+    }
+
+    // Apply combat state
+    bIsCombat = bCombatMode;
+
+    // Apply movement speed
+    Movement->MaxWalkSpeed = static_cast<float>(MovementSpeed);
+}
+
 // Target detection
 bool AMHMonsterCharacter::GetForwardArc(FVector TargetLocation) const
 {
@@ -179,5 +331,10 @@ bool AMHMonsterCharacter::GetForwardArc(FVector TargetLocation) const
 // Attack timer callback
 void AMHMonsterCharacter::EnableAttack()
 {
+    if (!HasAuthority() || bIsDead)
+    {
+        return;
+    }
+
     bIsEnableAttack = true;
 }

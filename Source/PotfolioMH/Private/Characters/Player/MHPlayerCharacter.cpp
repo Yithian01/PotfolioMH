@@ -14,6 +14,7 @@
 #include "Components/Combat/MHCombatComponent.h"
 #include "Components/Growth/MHGrowthComponent.h"
 #include "Data/Character/MHCharacterClass.h"
+#include "Components/AI/MHAttackSlotComponent.h"
 
 #include "Engine/GameInstance.h"
 #include "GameSubSystem/MHCharacterEntrySubsystem.h"
@@ -370,6 +371,8 @@ AMHPlayerCharacter::AMHPlayerCharacter(const FObjectInitializer& ObjectInitializ
 {
     // Preserve the update frequency inherited from BP_InGameCharacter.
     SetNetUpdateFrequency(20.0f);
+
+    AttackSlotComponent = CreateDefaultSubobject<UMHAttackSlotComponent>(TEXT("AttackSlotComponent"));
 }
 
 void AMHPlayerCharacter::BeginPlay()
@@ -436,6 +439,11 @@ void AMHPlayerCharacter::PossessedBy(AController* NewController)
 void AMHPlayerCharacter::UnPossessed()
 {
     UnbindItemDefinitionsLoaded();
+
+    if (HasAuthority() && IsValid(AttackSlotComponent))
+    {
+        AttackSlotComponent->ReleaseAllAttackSlots();
+    }
 
     bIsCharacterInitialized = false;
 
@@ -721,4 +729,9 @@ void AMHPlayerCharacter::TakeDamageProcess_Implementation(double AppliedDamage)
     }
 
     bIsDead = StatComponent->ApplyDamageToHealth(AppliedDamage);
+
+    if (bIsDead && IsValid(AttackSlotComponent))
+    {
+        AttackSlotComponent->ReleaseAllAttackSlots();
+    }
 }

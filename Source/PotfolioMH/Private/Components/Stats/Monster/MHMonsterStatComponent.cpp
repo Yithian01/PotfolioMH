@@ -47,8 +47,11 @@ bool UMHMonsterStatComponent::InitializeMonsterStats(const FMHMonsterDefinitionR
         return false;
     }
 
-    // Validate movement speed conversion
-    if (CalculatedStats.MoveSpeed > MAX_flt)
+    // Validate float conversion
+    if (CalculatedStats.MoveSpeed > MAX_flt ||
+        CalculatedStats.ChaseSpeed > MAX_flt ||
+        CalculatedStats.AttackSpeed > MAX_flt ||
+        CalculatedStats.AttackCooldown > MAX_flt)
     {
         return false;
     }
@@ -56,12 +59,18 @@ bool UMHMonsterStatComponent::InitializeMonsterStats(const FMHMonsterDefinitionR
     // Prevent reinitialization during stat notifications
     bMonsterStatsInitialized = true;
 
-    // Apply movement speed
-    MovementComponent->MaxWalkSpeed = static_cast<float>(CalculatedStats.MoveSpeed);
+    // Apply movement
+    MoveSpeed = CalculatedStats.MoveSpeed;
+    ChaseSpeed = CalculatedStats.ChaseSpeed;
 
-    // Apply combat behavior
+    MovementComponent->MaxWalkSpeed = static_cast<float>(MoveSpeed);
+
+    // Apply attack behavior
     AttackSpeed = CalculatedStats.AttackSpeed;
+    AttackCooldown = CalculatedStats.AttackCooldown;
     AttackRange = CalculatedStats.AttackRange;
+
+    // Apply detection
     DetectionRange = CalculatedStats.DetectionRange;
 
     // Apply kill reward
@@ -229,10 +238,16 @@ bool UMHMonsterStatComponent::CalculateMonsterStats(
 
     CalculatedStats.MagicalDefense = Definition.MagicDefense * DefenseMultiplier;
 
-    // Movement and combat behavior
+    // Movement
     CalculatedStats.MoveSpeed = Definition.MoveSpeed;
+    CalculatedStats.ChaseSpeed = Definition.ChaseSpeed;
+
+    // Attack behavior
     CalculatedStats.AttackSpeed = Definition.AttackSpeed;
+    CalculatedStats.AttackCooldown = Definition.AttackCooldown;
     CalculatedStats.AttackRange = Definition.AttackRange;
+
+    // Detection
     CalculatedStats.DetectionRange = Definition.DetectionRange;
 
     // Experience reward
@@ -249,11 +264,24 @@ bool UMHMonsterStatComponent::CalculateMonsterStats(
         return false;
     }
 
-    // Validate movement and combat behavior
+    // Validate movement
     if (!FMath::IsFinite(CalculatedStats.MoveSpeed) || CalculatedStats.MoveSpeed < 0.0 ||
-        !FMath::IsFinite(CalculatedStats.AttackSpeed) || CalculatedStats.AttackSpeed <= 0.0 ||
-        !FMath::IsFinite(CalculatedStats.AttackRange) || CalculatedStats.AttackRange < 0.0 ||
-        !FMath::IsFinite(CalculatedStats.DetectionRange) || CalculatedStats.DetectionRange < 0.0)
+        !FMath::IsFinite(CalculatedStats.ChaseSpeed) || CalculatedStats.ChaseSpeed < 0.0)
+    {
+        return false;
+    }
+
+    // Validate attack behavior
+    if (!FMath::IsFinite(CalculatedStats.AttackSpeed) || CalculatedStats.AttackSpeed <= 0.0 ||
+        !FMath::IsFinite(CalculatedStats.AttackCooldown) || CalculatedStats.AttackCooldown < 0.1 ||
+        !FMath::IsFinite(CalculatedStats.AttackRange) || CalculatedStats.AttackRange < 0.0)
+    {
+        return false;
+    }
+
+    // Validate detection
+    if (!FMath::IsFinite(CalculatedStats.DetectionRange) ||
+        CalculatedStats.DetectionRange < 0.0)
     {
         return false;
     }

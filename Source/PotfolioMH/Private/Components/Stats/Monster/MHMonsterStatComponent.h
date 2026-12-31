@@ -23,10 +23,16 @@ struct FMHMonsterCalculatedStats
     double PhysicalDefense = 0.0;
     double MagicalDefense = 0.0;
 
-    // Movement and combat behavior
+    // Movement
     double MoveSpeed = 0.0;
+    double ChaseSpeed = 0.0;
+
+    // Attack behavior
     double AttackSpeed = 1.0;
+    double AttackCooldown = 2.0;
     double AttackRange = 0.0;
+
+    // Detection
     double DetectionRange = 0.0;
 
     // Kill rewards
@@ -52,10 +58,19 @@ protected:
 private:
     bool bMonsterStatsInitialized = false;
     
-    // Runtime combat behavior
+    // Runtime movement
+private:
+    double MoveSpeed = 0.0;
+    double ChaseSpeed = 0.0;
+
+    // Runtime attack behavior
 private:
     double AttackSpeed = 1.0;
+    double AttackCooldown = 2.0;
     double AttackRange = 0.0;
+
+    // Runtime detection
+private:
     double DetectionRange = 0.0;
 
     // Monster state initialization
@@ -66,10 +81,19 @@ public:
         int32 MonsterLevel,
         int32 PlayerCount);
 
-    // Combat behavior queries
+    // Movement queries
+public:
+    double GetMoveSpeed() const { return MoveSpeed; }
+    double GetChaseSpeed() const { return ChaseSpeed; }
+
+    // Attack behavior queries
 public:
     double GetAttackSpeed() const { return AttackSpeed; }
+    double GetAttackCooldown() const { return AttackCooldown; }
     double GetAttackRange() const { return AttackRange; }
+
+    // Detection queries
+public:
     double GetDetectionRange() const { return DetectionRange; }
 
     // Initialization queries

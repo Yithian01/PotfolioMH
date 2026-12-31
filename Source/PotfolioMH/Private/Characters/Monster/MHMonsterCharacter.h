@@ -6,6 +6,7 @@
 #include "MHMonsterCharacter.generated.h"
 
 class UMHMonsterStatComponent;
+class UAnimMontage;
 
 struct FMHMonsterDefinitionRow;
 struct FMHMonsterGradeRow;
@@ -92,6 +93,30 @@ public:
         return MonsterLevel;
     }
 
+    // Attack settings
+protected:
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Monster|Attack")
+    TObjectPtr<UAnimMontage> AttackMontage = nullptr;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Monster|Attack", meta = (ClampMin = "1"))
+    int32 AttackSectionCount = 2;
+
+    // Attack timer
+private:
+    FTimerHandle AttackTimerHandle;
+
+    // Attack execution
+public:
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Monster|Attack")
+    bool TryStartAttack();
+
+    // Attack multicast RPC
+protected:
+    UFUNCTION(NetMulticast, Reliable)
+    void S2M_PlayAttack(FName SectionName, float PlayRate);
+
+    virtual void S2M_PlayAttack_Implementation(FName SectionName, float PlayRate);
+
     // Attack state
 protected:
     UPROPERTY(BlueprintReadWrite, Category = "Monster|Attack", meta = (BlueprintProtected = "true"))
@@ -101,6 +126,11 @@ protected:
 protected:
     UPROPERTY(Replicated, BlueprintReadWrite, Category = "Monster|Combat", meta = (BlueprintProtected = "true"))
     bool bIsCombat = false;
+
+    // Combat movement
+public:
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Monster|Combat")
+    void ChangeCombatModeSpeed(bool bCombatMode);
 
     // State queries
 public:

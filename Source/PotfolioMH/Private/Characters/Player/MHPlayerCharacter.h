@@ -9,6 +9,7 @@ class UMHEquipmentComponent;
 class UMHCombatComponent;
 class UMHGrowthComponent;
 class AMHInGamePlayerState;
+class UMHAttackSlotComponent;
 
 struct FMHCharacterInGameData;
 
@@ -162,6 +163,11 @@ private:
     UPROPERTY(Transient)
     TObjectPtr<UMHGrowthComponent> GrowthComponentRef = nullptr;
 
+    // Attack slot component
+private:
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character|AI|AttackSlot", meta = (AllowPrivateAccess = "true"))
+    TObjectPtr<UMHAttackSlotComponent> AttackSlotComponent;
+
     // Character component access
 protected:
     UMHPlayerStatComponent* GetOrCreatePlayerStatComponent();
@@ -175,6 +181,13 @@ protected:
     // PlayerState component access
 protected:
     UMHGrowthComponent* GetOrCreateGrowthComponent();
+
+    // Attack slot query
+public:
+    UMHAttackSlotComponent* GetAttackSlotComponent() const
+    {
+        return AttackSlotComponent.Get();
+    }
 
     // Running RPC
 protected:

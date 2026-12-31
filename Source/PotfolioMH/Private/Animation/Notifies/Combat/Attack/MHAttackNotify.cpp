@@ -1,6 +1,8 @@
 #include "Animation/Notifies/Combat/Attack/MHAttackNotify.h"
 
 #include "Characters/MHInGameCharacter.h"
+#include "Characters/Monster/MHMonsterCharacter.h"
+#include "Characters/Player/MHPlayerCharacter.h"
 #include "Components/Combat/MHCombatComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/Stats/MHStatComponent.h"
@@ -189,6 +191,11 @@ bool UMHAttackNotify::IsValidAttackTarget(const AActor* Attacker, const AMHInGam
     if (Attacker == Target)
     {
         return false;
+    }
+
+    if (Attacker->IsA<AMHMonsterCharacter>())
+    {
+        return Target->IsA<AMHPlayerCharacter>();
     }
 
     return true;

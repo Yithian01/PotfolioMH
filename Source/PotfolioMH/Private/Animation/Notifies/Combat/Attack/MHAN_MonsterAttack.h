@@ -12,11 +12,11 @@ class POTFOLIOMH_API UMHAN_MonsterAttack : public UMHAttackNotify
 protected:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack|Range",
         meta = (ClampMin = "0.1", Units = "cm"))
-    double AttackRadius = 300.0;
+    double AttackRadius = 45.0;
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack|Range",
         meta = (ClampMin = "0.0", Units = "cm"))
-    double AttackDistance = 300.0;
+    double AttackDistance = 105.0;
 
     // Attack implementation
 protected:
