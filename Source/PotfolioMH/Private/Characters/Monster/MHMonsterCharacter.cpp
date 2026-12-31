@@ -5,7 +5,9 @@
 #include "Data/Monster/MHMonsterGradeRow.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Animation/AnimMontage.h"
+#include "Animation/AnimInstance.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "AI/Monster/Controllers/MHMonsterController.h"
 #include "TimerManager.h"
 #include "Net/UnrealNetwork.h"
 
@@ -277,6 +279,32 @@ void AMHMonsterCharacter::S2M_PlayAttack_Implementation(FName SectionName, float
         SectionName);
 }
 
+void AMHMonsterCharacter::S2M_StopAttackAnim_Implementation()
+{
+    if (!IsValid(AttackMontage))
+    {
+        return;
+    }
+
+    USkeletalMeshComponent* MeshComponent = GetMesh();
+
+    if (!IsValid(MeshComponent))
+    {
+        return;
+    }
+
+    // Get animation instance
+    UAnimInstance* AnimInstance = MeshComponent->GetAnimInstance();
+
+    if (!IsValid(AnimInstance))
+    {
+        return;
+    }
+
+    // Stop attack montage
+    AnimInstance->Montage_Stop(0.0f, AttackMontage);
+}
+
 // Combat movement
 void AMHMonsterCharacter::ChangeCombatModeSpeed(bool bCombatMode)
 {
@@ -337,4 +365,62 @@ void AMHMonsterCharacter::EnableAttack()
     }
 
     bIsEnableAttack = true;
+}
+
+// Damage processing
+void AMHMonsterCharacter::TakeDamageProcess_Implementation(double AppliedDamage)
+{
+    if (!HasAuthority() || GetNetMode() == NM_Client)
+    {
+        return;
+    }
+
+    if (bIsDead || bIsInvincible)
+    {
+        return;
+    }
+
+    if (!FMath::IsFinite(AppliedDamage) || AppliedDamage <= 0.0)
+    {
+        return;
+    }
+
+    // Get monster stats
+    UMHMonsterStatComponent* MonsterStat = GetOrCreateMonsterStatComponent();
+
+    if (!IsValid(MonsterStat) || !MonsterStat->IsMonsterStatsInitialized())
+    {
+        return;
+    }
+
+    // Apply damage
+    if (MonsterStat->ApplyDamageToHealth(AppliedDamage))
+    {
+        HandleDeath();
+    }
+}
+
+// Death processing
+void AMHMonsterCharacter::HandleDeath()
+{
+    if (!HasAuthority() || GetNetMode() == NM_Client || bIsDead)
+    {
+        return;
+    }
+
+    bIsDead = true;
+    
+    bIsEnableAttack = false;
+    bIsCombat = false;
+
+    GetWorldTimerManager().ClearTimer(AttackTimerHandle);
+    
+    S2M_StopAttackAnim();
+
+    AMHMonsterController* MonsterController = Cast<AMHMonsterController>(GetController());
+
+    if (IsValid(MonsterController))
+    {
+        MonsterController->UnPossess();
+    }
 }

@@ -117,6 +117,11 @@ protected:
 
     virtual void S2M_PlayAttack_Implementation(FName SectionName, float PlayRate);
 
+    UFUNCTION(NetMulticast, Reliable)
+    void S2M_StopAttackAnim();
+
+    virtual void S2M_StopAttackAnim_Implementation();
+
     // Attack state
 protected:
     UPROPERTY(BlueprintReadWrite, Category = "Monster|Attack", meta = (BlueprintProtected = "true"))
@@ -149,4 +154,12 @@ public:
 protected:
     UFUNCTION(BlueprintCallable, Category = "Monster|Attack", meta = (BlueprintProtected = "true"))
     void EnableAttack();
+
+    // Damage processing
+protected:
+    virtual void TakeDamageProcess_Implementation(double AppliedDamage) override;
+
+    // Death processing
+private:
+    void HandleDeath();
 };
