@@ -4,8 +4,12 @@
 #include "Engine/DataTable.h"
 #include "Engine/TargetPoint.h"
 #include "Engine/World.h"
+#include "NavigationSystem.h"
+#include "Components/CapsuleComponent.h"
+#include "Characters/Monster/MHMonsterCharacter.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerState.h"
+#include "CollisionQueryParams.h"
 
 
 // Lifecycle
@@ -35,6 +39,94 @@ void AMHMonsterSpawnManager::BeginPlay()
     {
         UE_LOG(LogTemp, Warning, TEXT("%s has invalid monster spawn settings."), *GetPathName());
     }
+}
+
+void AMHMonsterSpawnManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    // Unbind monster removal events
+    for (const FMonsterWeakPtr& MonsterRef : SpawnedMonsters)
+    {
+        AMHMonsterCharacter* Monster = MonsterRef.Get();
+
+        if (!IsValid(Monster))
+        {
+            continue;
+        }
+
+        Monster->OnEndPlay.RemoveDynamic(this, &AMHMonsterSpawnManager::HandleSpawnedMonsterEndPlay);
+    }
+
+   // Clear runtime references
+    SpawnedMonsters.Reset();
+    
+    Super::EndPlay(EndPlayReason);
+}
+
+// Spawn initialization
+bool AMHMonsterSpawnManager::InitializeSpawning()
+{
+    // Validate server authority
+    if (GetNetMode() == NM_Client)
+    {
+        return false;
+    }
+
+    // Prevent duplicate initialization
+    if (bSpawnInitialized)
+    {
+        return false;
+    }
+
+    // Validate spawn settings
+    if (!ValidateSpawnSettings())
+    {
+        UE_LOG(
+            LogTemp,
+            Warning,
+            TEXT("%s has invalid monster spawn settings"),
+            *GetPathName());
+        
+        return false;
+    }
+
+    // Resolve active player count
+    const int32 PlayerCount = GetActivePlayerCount();
+
+    if (PlayerCount <= 0)
+    {
+        return false;
+    }
+
+    // Prevent reentrant spawning
+    bSpawnInitialized = true;
+
+    int32 TotalSpawnedCount = 0;
+
+    // Spawn all monster groups
+    for (const FMHMonsterSpawnGroup& Group : SpawnGroups)
+    {
+        const int32 SpawnedCount = SpawnMonsterGroup(Group, PlayerCount);
+
+        TotalSpawnedCount += SpawnedCount;
+    }
+
+    // Allow retry if No monsters were spawned
+    if (TotalSpawnedCount <= 0)
+    {
+        bSpawnInitialized = false;
+
+        return false;
+    }
+
+    // Report spawn result
+    UE_LOG(
+        LogTemp,
+        Log,
+        TEXT("Monster spawning completed. Players: %d, Monsters: %d"),
+        PlayerCount, TotalSpawnedCount);
+
+    return true;
+
 }
 
 // Spawn configuration validation
@@ -251,4 +343,318 @@ const FMHMonsterGradeRow* AMHMonsterSpawnManager::FindMonsterGrade(EMHMonsterGra
     }
 
     return Row;
+}
+
+bool AMHMonsterSpawnManager::FindSpawnLocation(const FMHMonsterSpawnGroup& Group, const UCapsuleComponent* Capsule, FVector& OutLocation) const
+{
+    UWorld* World = GetWorld();
+
+    if (!IsValid(World) ||
+        !IsValid(Group.SpawnPoint.Get()) ||
+        !IsValid(Capsule))
+    {
+        return false;
+    }
+
+    if (MaxSpawnAttempts <= 0 ||
+        Group.SpawnRadius < 0.0f || !FMath::IsFinite(Group.SpawnRadius) ||
+        Group.MinSpawnDistance < 0.0f || !FMath::IsFinite(Group.MinSpawnDistance))
+    {
+        return false;
+    }
+
+    UNavigationSystemV1* NavSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
+
+    if (!IsValid(NavSystem))
+    {
+        return false;
+    }
+
+    const FVector Origin = Group.SpawnPoint->GetActorLocation();
+
+    FNavLocation ProjectedOrigin;
+
+    const FVector QueryExtent(100.0, 100.0, 500.0);
+
+    if (!NavSystem->ProjectPointToNavigation(
+        Origin,
+        ProjectedOrigin,
+        QueryExtent))
+    {
+        return false;
+    }
+
+    // Prepare collision shape
+    const float CapsuleRadius = Capsule->GetScaledCapsuleRadius();
+
+    const float CapsuleHalfHeight = Capsule->GetScaledCapsuleHalfHeight();
+
+    const FCollisionShape CollisionShape = FCollisionShape::MakeCapsule(CapsuleRadius, CapsuleHalfHeight);
+
+    // Prepare collision settings
+    const ECollisionChannel CollisionChannel = Capsule->GetCollisionObjectType();
+
+    const FCollisionResponseParams ResponseParams(Capsule->GetCollisionResponseToChannels());
+
+    const FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(MonsterSpawnOverlap), false);
+
+    // Find valid spawn location
+    for (int32 Attempt = 0; Attempt < MaxSpawnAttempts; ++Attempt)
+    {
+        FNavLocation Candidate = ProjectedOrigin;
+
+        if (Group.SpawnRadius > 0.0f)
+        {
+            if (!NavSystem->GetRandomReachablePointInRadius(
+                ProjectedOrigin.Location,
+                Group.SpawnRadius,
+                Candidate))
+            {
+                continue;
+            }
+
+            if (FVector::DistSquared2D(Origin, Candidate.Location) > FMath::Square(Group.SpawnRadius))
+            {
+                continue;
+            }
+        }
+
+        // Adjust capsule center height
+        FVector SpawnLocation = Candidate.Location;
+        SpawnLocation.Z += CapsuleHalfHeight + 2.0f;
+
+        // Validate distance from other monsters
+        if (!IsSpawnDistanceValid(SpawnLocation, Group.MinSpawnDistance))
+        {
+            continue;
+        }
+
+        // Validate blocking collision
+        if (World->OverlapBlockingTestByChannel(
+            SpawnLocation,
+            FQuat::Identity,
+            CollisionChannel,
+            CollisionShape,
+            QueryParams,
+            ResponseParams))
+        {
+            continue;
+        }
+
+        OutLocation = SpawnLocation;
+        return true;
+    }
+
+    return false;
+
+}
+
+bool AMHMonsterSpawnManager::IsSpawnDistanceValid(const FVector& Location, float MinDistance) const
+{
+    if (MinDistance <= 0.0f)
+    {
+        return true;
+    }
+
+    const double MinDistanceSquared = FMath::Square(static_cast<double>(MinDistance));
+
+    for (const FMonsterWeakPtr& MonsterRef : SpawnedMonsters)
+    {
+        const AMHMonsterCharacter* Monster = MonsterRef.Get();
+
+        if (!IsValid(Monster))
+        {
+            continue;
+        }
+
+        const double DistanceSquared = FVector::DistSquared2D(Location, Monster->GetActorLocation());
+
+        if (DistanceSquared < MinDistanceSquared)
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+// Monster spawning
+AMHMonsterCharacter* AMHMonsterSpawnManager::SpawnMonster(const FMHMonsterSpawnGroup& Group, int32 PlayerCount)
+{
+    // Validate world and server authority
+    UWorld* World = GetWorld();
+
+    if (!IsValid(World) ||
+        World->GetNetMode() == NM_Client ||
+        PlayerCount <= 0)
+    {
+        return nullptr;
+    }
+
+    // Select monster identity
+    const EMHMonsterType MonsterType = SelectMonsterType(Group);
+
+    const EMHMonsterGrade MonsterGrade = SelectMonsterGrade();
+
+    const int32 MonsterLevel = SelectMonsterLevel(Group);
+
+    if (MonsterType == EMHMonsterType::None || MonsterLevel <= 0)
+    {
+        return nullptr;
+    }
+
+    // Resolve monster data
+    const FMHMonsterDefinitionRow* Definition = FindMonsterDefinition(MonsterType);
+
+    const FMHMonsterGradeRow* Grade = FindMonsterGrade(MonsterGrade);
+
+    if (!Definition || !Grade)
+    {
+        return nullptr;
+    }
+
+    // Load monster class
+    UClass* MonsterClass = Definition->MonsterClass.LoadSynchronous();
+
+    if (!IsValid(MonsterClass) ||
+        !MonsterClass->IsChildOf(AMHMonsterCharacter::StaticClass()) ||
+        MonsterClass->HasAnyClassFlags(CLASS_Abstract))
+    {
+        return nullptr;
+    }
+
+    // Resolve class default object
+    const AMHMonsterCharacter* DefaultMonster = MonsterClass->GetDefaultObject<AMHMonsterCharacter>();
+
+    if (!IsValid(DefaultMonster))
+    {
+        return nullptr;
+    }
+
+    // Resolve default collision capsule
+    const UCapsuleComponent* Capsule = DefaultMonster->GetCapsuleComponent();
+
+    if (!IsValid(Capsule))
+    {
+        return nullptr;
+    }
+
+    // Find spawn location
+    FVector SpawnLocation;
+
+    if (!FindSpawnLocation(Group, Capsule, SpawnLocation))
+    {
+        return nullptr;
+    }
+
+    // Determine spawn rotation
+    const FRotator SpawnRotation(
+        0.0,
+        FMath::FRandRange(0.0f, 360.0f),
+        0.0);
+
+    // Configure spawn parameters
+    FActorSpawnParameters SpawnParams;
+
+    SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding;
+
+    // Spawn monster
+    AMHMonsterCharacter* Monster =
+        World->SpawnActor<AMHMonsterCharacter>(
+            MonsterClass,
+            SpawnLocation,
+            SpawnRotation,
+            SpawnParams);
+
+    if (!IsValid(Monster))
+    {
+        return nullptr;
+    }
+
+    // Initialize monster
+    if (!Monster->InitializeMonster(
+        *Definition,
+        *Grade,
+        MonsterLevel,
+        PlayerCount))
+    {
+        Monster->Destroy();
+
+        return nullptr;
+    }
+
+    // Register spawnd monster
+    RegisterSpawnedMonster(Monster);
+
+    return Monster;
+}
+
+int32 AMHMonsterSpawnManager::SpawnMonsterGroup(const FMHMonsterSpawnGroup& Group, int32 PlayerCount)
+{
+    // Validate server authority
+    if (GetNetMode() == NM_Client || PlayerCount <= 0)
+    {
+        return 0;
+    }
+
+    // Validate spawn group
+    if (!IsValid(Group.SpawnPoint.Get()) ||
+        Group.MonsterTypes.IsEmpty() ||
+        Group.MinSpawnCount <= 0 ||
+        Group.MaxSpawnCount < Group.MinSpawnCount)
+    {
+        return 0;
+    }
+
+    // Determine spawn count
+    const int32 SpawnCount = FMath::RandRange(Group.MinSpawnCount, Group.MaxSpawnCount);
+
+    int32 SpawnedCount = 0;
+
+    // Spawn monsters
+    for (int32 Index = 0; Index < SpawnCount; ++Index)
+    {
+        AMHMonsterCharacter* Monster =
+            SpawnMonster(Group, PlayerCount);
+
+        if (!IsValid(Monster))
+        {
+            continue;
+        }
+
+        ++SpawnedCount;
+    }
+
+    return SpawnedCount;
+}
+
+// Spawned monster registration
+void AMHMonsterSpawnManager::RegisterSpawnedMonster(AMHMonsterCharacter* Monster)
+{
+    if (!IsValid(Monster))
+    {
+        return;
+    }
+
+    // Register monster
+    SpawnedMonsters.Add(FMonsterWeakPtr(Monster));
+
+    // Bind monster removal event
+    Monster->OnEndPlay.AddUniqueDynamic(
+        this,
+        &AMHMonsterSpawnManager::HandleSpawnedMonsterEndPlay);
+}
+
+// Spawned monster callbacks
+void AMHMonsterSpawnManager::HandleSpawnedMonsterEndPlay(AActor* Actor, EEndPlayReason::Type EndPlayReason)
+{
+    AMHMonsterCharacter* Monster = Cast<AMHMonsterCharacter>(Actor);
+
+    if (!Monster)
+    {
+        return;
+    }
+
+    // Remove monster from tracking
+    SpawnedMonsters.Remove(FMonsterWeakPtr(Monster));
 }

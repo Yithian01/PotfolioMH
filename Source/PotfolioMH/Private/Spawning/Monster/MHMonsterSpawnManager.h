@@ -4,9 +4,12 @@
 #include "GameFramework/Actor.h"
 #include "Data/Monster/Spawn/MHMonsterGradeWeight.h"
 #include "Data/Monster/Spawn/MHMonsterSpawnGroup.h"
+#include "UObject/WeakObjectPtrTemplates.h"
 #include "MHMonsterSpawnManager.generated.h"
 
 class UDataTable;
+class UCapsuleComponent;
+class AMHMonsterCharacter;
 
 struct FMHMonsterDefinitionRow;
 struct FMHMonsterGradeRow;
@@ -22,6 +25,9 @@ public:
 
 protected:
     virtual void BeginPlay() override;
+
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
 
     // Monster data tables
 protected:
@@ -46,6 +52,21 @@ protected:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|Spawn|Placement", meta = (ClampMin = "1"))
     int32 MaxSpawnAttempts = 10;
 
+    // Spawn initialization state
+private:
+    bool bSpawnInitialized = false;
+
+    // Spawned monster tracking
+private:
+    using FMonsterWeakPtr = TWeakObjectPtr<AMHMonsterCharacter>;
+
+    TSet<FMonsterWeakPtr, TWeakObjectPtrSetKeyFuncs<FMonsterWeakPtr>> SpawnedMonsters;
+
+    // Spawn initialization
+public:
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Monster|Spawn")
+    bool InitializeSpawning();
+
     // Spawn configuration validation
 private:
     bool ValidateSpawnSettings() const;
@@ -68,4 +89,24 @@ private:
 
     const FMHMonsterGradeRow* FindMonsterGrade(EMHMonsterGrade MonsterGrade) const;
 
+    // Spawn location queries
+private:
+    bool FindSpawnLocation(const FMHMonsterSpawnGroup& Group, const UCapsuleComponent* Capsule, FVector& OutLocation) const;
+    
+    bool IsSpawnDistanceValid(const FVector& Location, float MinDistance) const;
+
+    // Monster spawning
+private:
+    AMHMonsterCharacter* SpawnMonster(const FMHMonsterSpawnGroup& Group, int32 PlayerCount);
+
+    int32 SpawnMonsterGroup(const FMHMonsterSpawnGroup& Group, int32 PlayerCount);
+
+    // Spawned monster registration
+private:
+    void RegisterSpawnedMonster(AMHMonsterCharacter* Monster);
+
+    // Spawned monster callbacks
+private:
+    UFUNCTION()
+    void HandleSpawnedMonsterEndPlay(AActor* Actor, EEndPlayReason::Type EndPlayReason);
 };
